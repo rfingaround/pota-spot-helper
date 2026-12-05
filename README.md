@@ -88,7 +88,21 @@ release.sh            packages one archive per platform into dist/
 ## Running it
 
 **1. The bridge.** On the radio machine. **Use the Go binary** — a single static
-file, no runtime to install:
+file, no runtime to install. Install it so it starts automatically:
+
+```sh
+install -m 755 pota-bridge-linux-amd64 ~/.local/bin/pota-bridge
+service/install-service.sh          # systemd user unit
+```
+
+Windows (logon task) and macOS (launchd agent) installers are in `service/`.
+None need admin, and **start-up order does not matter** — the bridge dials a
+fresh connection per request, so it is happy to start before `rigctld` and works
+the moment the rig appears.
+
+Running it by hand is still useful for a one-off test or a debugging session. It
+prints the rig power state on startup and logs every request to
+`~/.pota-bridge.log`:
 
 ```sh
 ./pota-bridge                        # 127.0.0.1:8730 -> 127.0.0.1:4532
@@ -99,14 +113,6 @@ Build one with `bridge/go/build.sh`, or take a **release** — each platform's
 archive contains the bridge, its startup installer and the extension in one
 download. Prefer to run it from source? `python3 bridge/pota-bridge.py` is the
 reference implementation — same API, same behaviour, stdlib only.
-
-It prints the rig power state on startup and logs every request to
-`~/.pota-bridge.log`.
-
-**To run it automatically at startup**, see `service/` — installers for Linux
-(systemd user unit), Windows (logon task) and macOS (launchd agent). None need
-admin, and start-up order does not matter: the bridge dials a fresh connection
-per request, so it is happy to start before `rigctld`.
 
 **2. The extension.** `chrome://extensions` → Developer mode → **Load unpacked** →
 point at `extension/`.

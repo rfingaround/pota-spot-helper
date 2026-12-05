@@ -430,70 +430,95 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       bridge never needs to know what the rig is; it asks.</li>
   </ul>
 
-  <h3>Make it start automatically</h3>
-
-  <p>
-    The bridge has to be running whenever you want to tune, so there is an
-    installer for each platform. All three register it <strong>for your user
-    only</strong> — no admin or root needed, because it only speaks TCP to
-    loopback.
-  </p>
-
-  <div class="scroll">
-    <table>
-      <thead>
-        <tr><th>Platform</th><th>How</th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><strong>Linux</strong></td>
-          <td>
-            <code>service/install-service.sh</code> — a systemd <em>user</em> unit.
-            <br>
-            Note: a user unit stops when your last session ends unless lingering
-            is on. For a machine you are not always logged into:
-            <code>sudo loginctl enable-linger $USER</code>
-          </td>
-        </tr>
-        <tr>
-          <td><strong>Windows</strong></td>
-          <td>
-            <code>install-service.bat</code> — a per-user logon task via
-            <code>schtasks</code>. No admin prompt.
-          </td>
-        </tr>
-        <tr>
-          <td><strong>macOS</strong></td>
-          <td>
-            <code>com.rfingaround.pota-bridge.plist</code> — a launchd
-            <strong>agent</strong> in <code>~/Library/LaunchAgents/</code>. Edit
-            the path inside it first; launchd does not expand <code>~</code>.
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-
-  <p>
-    Start-up order does not matter. The bridge dials a fresh connection for every
-    request, so it is happy to start before <code>rigctld</code> and will work
-    the moment the rig appears.
-  </p>
-
   <h2 id="firstrun">First run</h2>
 
+  <p>
+    The bridge has to be running whenever you want to tune. It does not need to be
+    started by hand — install it once and it starts itself from then on.
+  </p>
+
   <ol>
-    <li><strong>Start the bridge</strong> on the radio machine:
-      <pre><code>./pota-bridge</code></pre>
-      It prints your rig's power state and identity on startup, and logs every
-      request to <code>~/.pota-bridge.log</code>.</li>
-    <li><strong>Load the extension</strong> as above. Note there is no automatic
-      update — re-pull the repo and hit Reload at <code>chrome://extensions</code>
-      when a new version lands.</li>
-    <li><strong>Open its settings</strong> and click <strong>Test bridge</strong>.
-      It should report your rig — model, Hamlib version, power state.</li>
-    <li><strong>Turn off dry run</strong> when you are ready to let it move the
-      rig. It is on by default, deliberately.</li>
+    <li>
+      <strong>Unpack your platform's archive.</strong> You get one folder with
+      the bridge, its installer, and the extension inside.
+    </li>
+
+    <li>
+      <strong>Install the bridge so it starts automatically.</strong> Run the
+      installer from inside that folder — all three register it
+      <strong>for your user only</strong>, so none of them need admin:
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>Platform</th><th>Run this</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Linux</strong></td>
+              <td>
+                <code>install -m 755 pota-bridge-linux-amd64 ~/.local/bin/pota-bridge</code><br>
+                <code>./install-service.sh</code><br>
+                <span style="font-size:.92em">A systemd <em>user</em> unit. If this
+                machine is not always logged in, also run
+                <code>sudo loginctl enable-linger $USER</code> — the only step that
+                needs root, and only if you want it.</span>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Windows</strong></td>
+              <td>
+                <code>install-service.bat</code><br>
+                <span style="font-size:.92em">A per-user logon task. No elevation
+                prompt.</span>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>macOS</strong></td>
+              <td>
+                Edit the path inside <code>com.rfingaround.pota-bridge.plist</code>
+                first — launchd does not expand <code>~</code> — then copy it to
+                <code>~/Library/LaunchAgents/</code> and
+                <code>launchctl load -w</code> it. See the README in the folder.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        <strong>Start-up order does not matter.</strong> The bridge dials a fresh
+        connection for every request, so it is happy to start before
+        <code>rigctld</code> and works the moment the rig appears.
+      </p>
+
+      <p style="font-size:.92em">
+        Just want to try it once, or debug something? You can also run the bridge
+        directly — it prints your rig's power state and identity, and logs every
+        request to <code>~/.pota-bridge.log</code>:
+        <code>./pota-bridge-linux-amd64</code>
+      </p>
+    </li>
+
+    <li>
+      <strong>Load the extension.</strong> Unzip
+      <code>pota-spot-helper-&lt;version&gt;.zip</code> from the same folder, then
+      <code>chrome://extensions</code> → Developer mode → <strong>Load
+      unpacked</strong> → point it at the unzipped folder. Note there is no
+      automatic update — re-download and hit Reload at
+      <code>chrome://extensions</code> when a new version lands.
+    </li>
+
+    <li>
+      <strong>Check it can see the rig.</strong> Open the extension's settings and
+      click <strong>Test bridge</strong>. It should report your rig — model,
+      Hamlib version, power state.
+    </li>
+
+    <li>
+      <strong>Turn off dry run</strong> when you are ready to let it move the rig.
+      It is on by default, deliberately.
+    </li>
   </ol>
 
   <div class="note">
@@ -502,6 +527,17 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
     <code>-dry-run</code> flag. If a click does nothing, this is almost always
     why. The popup shows the state of both.
   </div>
+
+  <h3>Uninstalling the startup service</h3>
+
+  <p>
+    Linux: <code>systemctl --user disable --now pota-bridge.service</code> and
+    remove <code>~/.config/systemd/user/pota-bridge.service</code>.<br>
+    Windows: <code>uninstall-service.bat</code>.<br>
+    macOS: <code>launchctl unload -w
+    ~/Library/LaunchAgents/com.rfingaround.pota-bridge.plist</code> and delete the
+    file.
+  </p>
 
   <h3>The bridge is unsigned</h3>
 

@@ -43,36 +43,47 @@ Deliberate, for now. It means a one-time step on two of three platforms:
 
 ## Setup
 
-1. Unpack the archive for your platform. You get one folder.
+1. **Unpack the archive for your platform.** You get one folder — bridge,
+   startup installer, extension, and these notes.
 
-2. Start the bridge from inside it:
+2. **Install the bridge so it starts automatically.** Run the installer from
+   inside that folder. All three register it for your user only, so none need
+   admin:
+
+   | Platform | Run this |
+   |---|---|
+   | **Linux** | `install -m 755 pota-bridge-linux-amd64 ~/.local/bin/pota-bridge` then `./install-service.sh` |
+   | **Windows** | `install-service.bat` |
+   | **macOS** | edit the path in `com.rfingaround.pota-bridge.plist`, copy it to `~/Library/LaunchAgents/`, then `launchctl load -w` it |
+
+   It starts at login from then on. **Start-up order does not matter** — the
+   bridge dials a fresh connection per request, so it works whether or not
+   `rigctld` is up yet.
+
+   *Just trying it once, or debugging?* Run the bridge directly instead of
+   installing it. It prints your rig's power state and identity on startup:
 
    ```sh
    ./pota-bridge-linux-amd64          # Linux
    ./pota-bridge-darwin-arm64         # macOS Apple Silicon
    ```
 
-   (On Windows, `pota-bridge-windows-amd64.exe`.) It prints your rig's power
-   state and identity on startup.
+3. **Load the extension.** Unzip `pota-spot-helper-0.2.0.zip` from the same
+   folder, then `chrome://extensions` → Developer mode → **Load unpacked** →
+   point it at the unzipped folder.
 
-3. **Make it start automatically** — run the installer that came with it:
+4. **Check it can see the rig.** Open the extension's settings and click
+   **Test bridge**. It should report your rig.
 
-   | Platform | Run |
-   |---|---|
-   | Linux | `./install-service.sh` |
-   | Windows | `install-service.bat` |
-   | macOS | see the README — copy the `.plist` to `~/Library/LaunchAgents/`, after editing the path inside it |
+5. **Turn off dry run** when you are ready. It is on by default.
 
-   None of them need admin. Start-up order does not matter: the bridge dials a
-   fresh connection per request, so it works whether or not `rigctld` is up yet.
+### Uninstalling the startup service
 
-4. Unzip `pota-spot-helper-0.2.0.zip` and load it unpacked, as above.
-
-5. Open the extension's settings and click **Test bridge**. It should report
-   your rig.
-
-6. **Dry run is on by default.** Clicking Tune logs what it would send and
-   nothing moves. Turn it off when you are ready.
+| Platform | How |
+|---|---|
+| Linux | `systemctl --user disable --now pota-bridge.service`, then remove `~/.config/systemd/user/pota-bridge.service` |
+| Windows | `uninstall-service.bat` |
+| macOS | `launchctl unload -w ~/Library/LaunchAgents/com.rfingaround.pota-bridge.plist`, then delete the file |
 
 ### Two dry runs
 
