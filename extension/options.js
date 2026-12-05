@@ -2,7 +2,9 @@ const DEFAULTS = {
   bridgeUrl: "http://127.0.0.1:8730",
   dryRun: true,
   redactCallsigns: true,
-  digitalModePolicy: "set"
+  digitalModePolicy: "set",
+  myCall: "",
+  loggingEnabled: true
 };
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +16,8 @@ async function load() {
   $("dryRun").checked = !!s.dryRun;
   $("redactCallsigns").checked = s.redactCallsigns !== false;
   $("digitalModePolicy").value = s.digitalModePolicy || "set";
+  $("myCall").value = s.myCall || "";
+  $("loggingEnabled").checked = s.loggingEnabled !== false;
 }
 
 async function save() {
@@ -21,13 +25,22 @@ async function save() {
   const dryRun = $("dryRun").checked;
   const redactCallsigns = $("redactCallsigns").checked;
   const digitalModePolicy = $("digitalModePolicy").value;
+  // Uppercase: callsigns are case-insensitive and a logger stores whatever it is
+  // given, so normalise here rather than in every adapter.
+  const myCall = $("myCall").value.trim().toUpperCase();
+  const loggingEnabled = $("loggingEnabled").checked;
   await chrome.storage.sync.set({
     bridgeUrl,
     dryRun,
     redactCallsigns,
-    digitalModePolicy
+    digitalModePolicy,
+    myCall,
+    loggingEnabled
   });
-  status(`saved: ${bridgeUrl}  dryRun=${dryRun}  redact=${redactCallsigns}  ft8=${digitalModePolicy}`);
+  status(
+    `saved: ${bridgeUrl}  dryRun=${dryRun}  redact=${redactCallsigns}  ` +
+      `ft8=${digitalModePolicy}  myCall=${myCall || "(unset)"}  log=${loggingEnabled}`
+  );
 }
 
 async function test() {

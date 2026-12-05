@@ -27,6 +27,7 @@ PUBLIC=(
   icon-128.png
   glyph-tune.svg
   glyph-mark.svg
+  glyph-log.svg
   shots
 )
 

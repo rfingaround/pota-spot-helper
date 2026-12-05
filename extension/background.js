@@ -11,7 +11,9 @@
 
 const DEFAULTS = {
   bridgeUrl: "http://127.0.0.1:8730",
-  dryRun: true
+  dryRun: true,
+  myCall: "",
+  loggingEnabled: true
 };
 
 // ---------------------------------------------------------------------------
@@ -52,16 +54,83 @@ async function getSettings() {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return false;
 
-  // A log line from the content script. Fire and forget.
-  if (msg.type === "log") {
+  // A debug log line from the content script. Fire and forget.
+  // Note: type is "trace" — "log" is the QSO-logging message below.
+  if (msg.type === "trace") {
     logEvent(msg.kind, msg.detail);
     return false;
   }
 
-  if (msg.type !== "tune") return false;
+  // A capabilities query from the content script. It CANNOT fetch /health
+  // itself: pota.app is HTTPS and the bridge is HTTP, so a content-script fetch
+  // is blocked as mixed content. Same reason /tune and /log go through here.
+  if (msg.type === "health") {
+    (async () => {
+      const settings = await getSettings();
+      try {
+        const res = await fetch(settings.bridgeUrl + "/health");
+        const h = await res.json();
+        sendResponse({ ok: true, health: h });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type !== "tune" && msg.type !== "log") return false;
 
   (async () => {
     const settings = await getSettings();
+
+    // -----------------------------------------------------------------------
+    // QSO logging. The bridge does the actual work — a browser extension cannot
+    // send UDP, which several loggers need.
+    // -----------------------------------------------------------------------
+    if (msg.type === "log") {
+      const payload = {
+        callsign: msg.callsign,
+        mycall: settings.myCall || "",
+        band: msg.band,
+        hz: msg.hz,
+        mode: msg.mode,
+        ref: msg.ref
+      };
+
+      if (settings.dryRun) {
+        logEvent("log.dryrun", payload);
+        console.log("[POTA Spot Helper] DRY RUN — would log:", payload);
+        sendResponse({ ok: true, dryRun: true, sent: payload });
+        return;
+      }
+
+      if (!payload.mycall) {
+        logEvent("log.error", { error: "no callsign set" });
+        sendResponse({ ok: false, error: "set your callsign in Settings first" });
+        return;
+      }
+
+      logEvent("log.request", { url: settings.bridgeUrl, ...payload });
+      try {
+        const res = await fetch(settings.bridgeUrl + "/log", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const body = await res.json().catch(() => ({}));
+        logEvent("log.response", {
+          status: res.status,
+          ok: body.ok,
+          target: body.target,
+          error: body.error
+        });
+        sendResponse({ ok: res.ok && body.ok !== false, status: res.status, ...body });
+      } catch (err) {
+        logEvent("log.error", { url: settings.bridgeUrl, error: String(err) });
+        sendResponse({ ok: false, error: String(err), hint: "is the bridge running?" });
+      }
+      return;
+    }
     const payload = {
       hz: msg.hz,
       mode: msg.mode,

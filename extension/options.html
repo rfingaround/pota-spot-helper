@@ -56,6 +56,27 @@
     The popup shows both.
   </div>
 
+  <label for="myCall" style="margin-top:1.2rem">Your callsign</label>
+  <input type="text" id="myCall" placeholder="N0CALL" autocomplete="off" spellcheck="false">
+  <div class="hint">
+    Required for <strong>QSO logging</strong> and nothing else. A logger will not
+    accept a record without a station callsign, so the Log button stays hidden
+    until this is set. The tune buttons do not need it.
+  </div>
+
+  <div class="row" style="margin-top:1rem">
+    <input type="checkbox" id="loggingEnabled">
+    <label for="loggingEnabled" style="margin:0;font-weight:400">
+      Show the Log button on spots
+    </label>
+  </div>
+  <div class="hint">
+    Records a QSO to an external logger when you click it. It appears only if the
+    <em>bridge</em> also has a log target configured — start it with
+    <code>-log-target</code> and <code>-log-addr</code>. The popup shows what the
+    bridge reports.
+  </div>
+
   <label style="margin-top:1.2rem">FT8 / FT4 spots</label>
   <div class="row">
     <select id="digitalModePolicy" style="padding:0.3rem">

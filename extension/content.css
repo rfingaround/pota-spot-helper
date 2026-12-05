@@ -96,6 +96,23 @@ button.psh-btn.psh-on .psh-chip {
   background-color: #c62828;
 }
 
+/* ---------------------------------------------------------------------------
+ * The Log button.
+ *
+ * Same chip as the others, but a different accent so the three read as a set
+ * with distinct roles: tune (purple ring when armed), log (green), mark (red
+ * when on). The green is the same one the transient success state uses, which
+ * is deliberate — logging is the "this worked" action.
+ * --------------------------------------------------------------------------- */
+button.psh-btn.psh-log .psh-chip {
+  background-color: #14532d;
+}
+
+/* Logged successfully, briefly. The chip flashes green over the whole chip. */
+button.psh-btn.psh-log.psh-ok .psh-chip {
+  background-color: #2e7d32;
+}
+
 /* A mode this rig cannot do. Dimmed chip and a strike-through, so the button
    reads as "not available" rather than broken — the spot is fine, the rig just
    cannot do that mode. The click handler refuses before sending anything. */

@@ -172,6 +172,7 @@
   }
   .chip img { width: 20px; height: 20px; display: block; }
   .chip.on { background: #c62828; }
+  .chip.log { background: #14532d; }
   .chip.dry { outline: 1px dashed #7a5cff; outline-offset: 1px; }
   .demo-row { display: flex; gap: 8px; align-items: center; }
 
@@ -333,6 +334,7 @@
           <td>
             <span class="demo-row">
               <span class="chip"><img src="glyph-tune.svg" alt="Tune"></span>
+              <span class="chip log"><img src="glyph-log.svg" alt="Log this QSO"></span>
               <span class="chip on"><img src="glyph-mark.svg" alt="Marked as can't hear"></span>
             </span>
           </td>
@@ -374,6 +376,36 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
     mode back and compares. A mismatch is reported as
     <em>"asked NOPE, rig reports LSB"</em> rather than pretending it worked.
   </p>
+
+  <h3>Log</h3>
+
+  <p>
+    Records the QSO to an external logger — N1MM, Log4OM, or anything that speaks
+    one of their inbound formats.
+  </p>
+
+  <p>
+    <strong>It only appears when it can work.</strong> It needs two things: a
+    callsign in the extension's settings, and a log target configured on the
+    bridge. Until both are true the button is not drawn, rather than being drawn
+    and failing.
+  </p>
+
+  <pre><code>./pota-bridge -log-target n1mm   -log-addr 127.0.0.1:12060
+./pota-bridge -log-target log4om -log-addr 127.0.0.1:2239</code></pre>
+
+  <p>
+    There is <strong>no single "inbound log" protocol</strong> — loggers implement
+    different ones, and they differ at the transport level. N1MM takes XML over UDP;
+    Log4OM takes a single ADIF record over UDP. Two adapters ship; adding another is
+    one file.
+  </p>
+
+  <div class="note warn">
+    <strong>Not verified against a real logger.</strong> The packets are verified
+    well-formed, and carry what N1MM requires, but nobody involved runs these
+    loggers. Treat "it lands in the log" as untested until you confirm it.
+  </div>
 
   <h3>Can't hear this</h3>
 

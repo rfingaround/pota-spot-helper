@@ -133,20 +133,48 @@ async function toggleMark(spot) {
 // ---------------------------------------------------------------------------
 let rigSupportedModes = null;
 
+// Whether the bridge has a log target configured. null = not known yet.
+// The Log button only appears when BOTH this and the operator's loggingEnabled
+// setting are true — otherwise it would offer something that cannot work.
+let bridgeLoggingConfigured = null;
+
 async function loadRigCapabilities() {
   try {
-    const s = await chrome.storage.sync.get({ bridgeUrl: "http://127.0.0.1:8730" });
-    const res = await fetch(s.bridgeUrl + "/health");
-    const h = await res.json();
+    // Via the service worker, NOT directly. A content script cannot fetch the
+    // bridge: pota.app is HTTPS and the bridge is HTTP, so the request is blocked
+    // as mixed content. The worker has the extension's origin and
+    // host_permissions, so it can.
+    const reply = await chrome.runtime.sendMessage({ type: "health" });
+    const h = reply && reply.health;
+    if (!h) {
+      rigSupportedModes = null;
+      bridgeLoggingConfigured = null;
+      console.warn("[POTA Spot Helper] no health from the worker:", reply && reply.error);
+      applyCapabilityLook();
+      return;
+    }
+
     if (Array.isArray(h.supported_modes) && h.supported_modes.length) {
       rigSupportedModes = h.supported_modes.map((m) => String(m).toUpperCase());
       console.log("[POTA Spot Helper] rig supports:", rigSupportedModes.join(" "));
     } else {
       rigSupportedModes = null;
     }
+
+    bridgeLoggingConfigured = !!(h.logging && h.logging.configured);
+    if (bridgeLoggingConfigured) {
+      console.log(
+        "[POTA Spot Helper] QSO logging configured:",
+        h.logging.target,
+        "->",
+        h.logging.address
+      );
+    }
   } catch (err) {
-    // Bridge down, or an older bridge without the field. Unknown, not fatal.
+    // Worker gone, or an older bridge without the fields. Unknown, not fatal.
     rigSupportedModes = null;
+    bridgeLoggingConfigured = null;
+    console.warn("[POTA Spot Helper] capability query failed:", err);
   }
   applyCapabilityLook();
 }
@@ -157,8 +185,26 @@ function modeKnownSupported(tok) {
   return rigSupportedModes.includes(tok.toUpperCase());
 }
 
-/** Reflect known-unsupported modes on the Tune buttons. */
+/**
+ * Reflect what the bridge can do: grey out a Tune button for a mode the rig
+ * cannot do, and add or remove the Log button as logging becomes available.
+ *
+ * Runs after /health, and after a settings change, so the button set is correct
+ * without a page reload.
+ */
 function applyCapabilityLook() {
+  document.querySelectorAll(SPOT_SELECTOR).forEach((spot) => {
+    const has = !!spot.querySelector("button.psh-log");
+    const want = loggingAvailable();
+    if (want && !has) {
+      const slot = spot.querySelector(SLOT_SELECTOR);
+      const mark = spot.querySelector("button.psh-mark");
+      if (slot && mark) slot.insertBefore(makeLogButton(), mark);
+    } else if (!want && has) {
+      spot.querySelectorAll("button.psh-log").forEach((b) => b.remove());
+    }
+  });
+
   document.querySelectorAll("button.psh-tune").forEach((btn) => {
     const spotEl = btn.closest(SPOT_SELECTOR);
     if (!spotEl) return;
@@ -215,6 +261,10 @@ function readSpot(el) {
     ref: el.getAttribute("ext-ref") || "",
     band: el.getAttribute("ext-band") || "",
     potaMode: el.getAttribute("ext-mode") || "",
+    // The park name is NOT an ext-* attribute — the site renders it as link
+    // text in its own column. Read it from the park link, the only place it
+    // exists. Empty is fine; it only goes in the log comment.
+    parkName: (el.querySelector('a[href^="/park/"]')?.textContent || "").trim(),
     freqKhz: Number.isFinite(freqKhz) ? freqKhz : null,
     // kHz -> Hz. Parse as float so fractional kHz from the API form works too.
     hz: Number.isFinite(freqKhz) ? Math.round(freqKhz * 1000) : null
@@ -226,6 +276,15 @@ function readSpot(el) {
 // ---------------------------------------------------------------------------
 const GLYPH_TUNE = `<img class="psh-glyph" src="${GLYPH_URL.tune}" alt="" draggable="false">`;
 const GLYPH_MUTE = `<img class="psh-glyph" src="${GLYPH_URL.mark}" alt="" draggable="false">`;
+
+// Inline SVG rather than a shipped asset: it is a simple shape, and adding a
+// third file to web_accessible_resources for one glyph is not worth it. Takes
+// currentColor, so it inherits the chip's colour.
+const GLYPH_LOG =
+  '<svg class="v-icon__svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" ' +
+  'role="img" aria-hidden="true" width="20" height="20">' +
+  '<path fill="currentColor" d="M5,3A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H16.5L21,16.5V5' +
+  'A2,2 0 0,0 19,3H5M5,5H19V15H14V19H5V5M7,8V10H17V8H7M7,12V14H12V12H7Z"/></svg>';
 
 function makeButton(glyph, label, title) {
   const btn = document.createElement("button");
@@ -273,6 +332,24 @@ function makeTuneButton() {
   return btn;
 }
 
+/**
+ * The Log button. Only created when logging can actually work — both the
+ * bridge and the operator have to have said yes.
+ */
+function loggingAvailable() {
+  return settings.loggingEnabled !== false && bridgeLoggingConfigured === true;
+}
+
+function makeLogButton() {
+  const btn = makeButton(
+    GLYPH_LOG,
+    "Log this contact to your logger",
+    "POTA Spot Helper — log this QSO to your external logger"
+  );
+  btn.classList.add("psh-log");
+  return btn;
+}
+
 function makeMarkButton() {
   const btn = makeButton(
     GLYPH_MUTE,
@@ -303,6 +380,7 @@ function decorate(spot) {
   const slot = spot.querySelector(SLOT_SELECTOR);
   if (!slot) return; // not something we understand — leave it alone
   slot.appendChild(makeTuneButton());
+  if (loggingAvailable()) slot.appendChild(makeLogButton());
   slot.appendChild(makeMarkButton());
   spot.setAttribute(MARKER, "1");
   // Reflect any existing mark immediately, so a re-render does not lose the
@@ -365,6 +443,44 @@ async function onClick(ev) {
 
   const el = btn.closest(SPOT_SELECTOR);
   if (!el) return;
+
+  // --- the log button: records a QSO, does not touch the rig -------------
+  if (btn.classList.contains("psh-log")) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const spot = readSpot(el);
+    if (!settings.myCall) {
+      trace("log.abort", { why: "no callsign set" });
+      flash(btn, "err", "set your callsign in Settings first");
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const reply = await chrome.runtime.sendMessage({
+        type: "log",
+        callsign: spot.callsign,
+        band: spot.band,
+        hz: spot.hz,
+        // The SPOT's mode, not the Hamlib token. The two paths want different
+        // vocabularies: tuning needs PKTUSB, a logger needs FT8. Sending the
+        // Hamlib token here logged every data-mode QSO as "PKTUSB", which no
+        // logger recognises.
+        mode: spot.potaMode,
+        ref: spot.ref,
+        parkName: spot.parkName
+      });
+      if (!reply) {
+        flash(btn, "err", "no reply from the extension");
+      } else if (reply.ok) {
+        flash(btn, "ok", `logged ${spot.callsign}`);
+      } else {
+        flash(btn, "err", reply.error || `failed (${reply.status || "?"})`);
+      }
+    } finally {
+      btn.disabled = false;
+    }
+    return;
+  }
 
   // --- the mark button: local, visual, no rig involved -------------------
   if (btn.classList.contains("psh-mark")) {
@@ -501,8 +617,12 @@ function redactDetail(detail) {
  */
 function trace(kind, detail) {
   try {
+    // type is "trace", NOT "log". "log" is the QSO-logging message, and using
+    // the same name for both meant a QSO message was swallowed here as a debug
+    // line with no kind — which looked exactly like "no reply from the
+    // extension". Two different things, two names.
     chrome.runtime.sendMessage({
-      type: "log",
+      type: "trace",
       kind,
       detail: redactDetail(detail)
     });
@@ -519,6 +639,12 @@ function trace(kind, detail) {
 let settings = {
   enabled: true,
   dryRun: true,
+  // The operator's own callsign. Required for QSO logging and for nothing else —
+  // a logger will not accept a record without STATION_CALLSIGN.
+  myCall: "",
+  // Whether to offer the Log button. The bridge also has to have a log target
+  // configured; both must be true or the button is hidden.
+  loggingEnabled: true,
   // Redact callsigns before they reach the debug log. ON by default: a callsign
   // belongs to the activator/spotter, not to us, and the log is designed to be
   // pasted into a public report. Frequencies, bands and park references are kept
@@ -537,7 +663,9 @@ async function loadSettings() {
       enabled: true,
       dryRun: true,
       redactCallsigns: true,
-      digitalModePolicy: "set"
+      digitalModePolicy: "set",
+      myCall: "",
+      loggingEnabled: true
     });
   } catch (err) {
     console.warn("[POTA Spot Helper] could not read settings, assuming enabled:", err);
@@ -591,6 +719,13 @@ function start() {
     if (changes.digitalModePolicy) {
       settings.digitalModePolicy = changes.digitalModePolicy.newValue || "set";
     }
+    if (changes.myCall) {
+      settings.myCall = (changes.myCall.newValue || "").trim().toUpperCase();
+    }
+    if (changes.loggingEnabled) {
+      settings.loggingEnabled = changes.loggingEnabled.newValue !== false;
+      applyCapabilityLook();
+    }
     console.log("[POTA Spot Helper] settings now:", settings);
   });
 
@@ -636,6 +771,9 @@ function start() {
     expectedHooks: HOOKS_VERSION,
     marks: Object.keys(marks).length,
     rigModes: rigSupportedModes ? rigSupportedModes.length : null,
+    loggingEnabled: settings.loggingEnabled,
+    loggingConfigured: bridgeLoggingConfigured,
+    myCallSet: !!settings.myCall,
     url: location.href
   });
   console.log(
