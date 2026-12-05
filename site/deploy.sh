@@ -19,6 +19,30 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # ---------------------------------------------------------------------------
+# Refuse to deploy from anything but main.
+#
+# The live site describes what people can download. Deploying from a feature
+# branch means the page advertises a button that no downloadable build has —
+# which happened once. A note in the README did not prevent it; a hard stop will.
+#
+# To publish the RELEASED content while working on a branch:
+#   git worktree add /tmp/site-main main
+#   cd /tmp/site-main/site && ./deploy.sh
+# ---------------------------------------------------------------------------
+BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
+if [ "$BRANCH" != "main" ] && [ "${ALLOW_NON_MAIN:-0}" != "1" ]; then
+  echo "refusing to deploy: on branch '$BRANCH', not 'main'." >&2
+  echo >&2
+  echo "  The site must match a PUBLISHED release. Deploy from main:" >&2
+  echo "    git worktree add /tmp/site-main main" >&2
+  echo "    cd /tmp/site-main/site && ./deploy.sh" >&2
+  echo >&2
+  echo "  Deliberate override (unreleased content, a hotfix):" >&2
+  echo "    ALLOW_NON_MAIN=1 ./deploy.sh" >&2
+  exit 1
+fi
+
+# ---------------------------------------------------------------------------
 # The public set. ONLY these paths are published.
 # ---------------------------------------------------------------------------
 PUBLIC=(

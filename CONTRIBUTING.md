@@ -94,6 +94,24 @@ These look redundant and are not. Each was found the hard way, against a real ri
 The extension works on the **spots page only**. Not the park page, not
 `/#/activations`, not the map.
 
+## The site is deployed from main, never from a feature branch
+
+The live site describes what people can download. **Do not deploy site content for
+an unreleased feature** — a visitor would read about a button their build does not
+have.
+
+So: work on the branch, leave `site/` edits there, and deploy only after the branch
+is merged and a release is cut. To deploy the released version from a branch:
+
+```sh
+git worktree add /tmp/site-main main
+cd /tmp/site-main/site && ./deploy.sh
+git worktree remove /tmp/site-main
+```
+
+If unreleased assets have already been copied up, **delete them from the server**
+— redeploying a page that does not link them is not the same as removing them.
+
 ## Not affiliated
 
 POTA Spot Helper is not affiliated with or endorsed by Parks on the Air, Inc.

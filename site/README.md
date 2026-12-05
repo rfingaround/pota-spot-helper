@@ -24,6 +24,26 @@ Live at <https://rfingaround.com/pota-spot-helper/>.
 Host `www1.thevirt.net`, as `jlinden`, path
 `/home/jlinden/www/rfingaround.com/pota-spot-helper/`.
 
+### The site must match a PUBLISHED release
+
+**Do not deploy site content for features that are not released.** The site is the
+public face of what people can download; describing an unreleased feature there
+means someone reads about a button that their downloaded build does not have.
+
+**Deploy from `main`.** Work on a feature branch, leave `site/` alone there until
+the branch is merged and a release is cut, then deploy.
+
+```sh
+git worktree add /tmp/site-main main
+cd /tmp/site-main/site && ./deploy.sh
+git worktree remove /tmp/site-main
+```
+
+This was learned the hard way: the 0.3.0 site content was deployed while 0.3.0 was
+still an open PR, so the live page described a Log button nobody could download.
+The fix was to redeploy `main` — and to delete the unreleased assets from the
+server, since unlinking them is not removing them.
+
 ### site/ is the whole thing; only part of it is public
 
 **`site/` holds the page, its assets, AND the notes about it. Only some of that is
