@@ -80,6 +80,7 @@ extension/            the Chrome extension (MV3, load unpacked)
 bridge/
   go/                 the shipped bridge: static binary, cross-compiles
   pota-bridge.py      the reference implementation (same API)
+service/              run the bridge at startup (systemd / schtasks / launchd)
 site/                 the website (static, no build step)
 ```
 
@@ -99,6 +100,11 @@ API, same behaviour, stdlib only.
 
 It prints the rig power state on startup and logs every request to
 `~/.pota-bridge.log`.
+
+**To run it automatically at startup**, see `service/` — installers for Linux
+(systemd user unit), Windows (logon task) and macOS (launchd agent). None need
+admin, and start-up order does not matter: the bridge dials a fresh connection
+per request, so it is happy to start before `rigctld`.
 
 **2. The extension.** `chrome://extensions` → Developer mode → **Load unpacked** →
 point at `extension/`.
@@ -229,6 +235,8 @@ That is deliberate, not an oversight, and it means:
 - A hand-tuned 16px app icon would be better than the downscaled one.
 - **Release binaries are unsigned.** No CI, no release process yet.
 - Firefox — the background script differs; the rest is portable.
+- **The Windows and macOS service definitions are untested** — written from
+  documented behaviour, not run. The Linux one is tested on a real machine.
 
 ## The website
 

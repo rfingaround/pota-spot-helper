@@ -12,10 +12,15 @@ deliberate, so packaging and publishing are separate steps.
 | File | What it is |
 |---|---|
 | `pota-spot-helper-<version>.zip` | the extension. Unzip, then Load unpacked. |
+| `pota-bridge-service-<version>.zip` | the startup installers — systemd unit, launchd plist, `schtasks` scripts, and `README.md` |
 | `pota-bridge-linux-amd64` / `-arm64` | the bridge |
 | `pota-bridge-darwin-amd64` / `-arm64` | Intel and Apple Silicon |
 | `pota-bridge-windows-amd64.exe` | the bridge |
 | `SHA256SUMS` | checksums for all of the above |
+
+The service installers are a **separate archive**, not bundled into the extension
+zip — they belong with the bridge, and someone installing only the extension
+should not have to download them.
 
 **The version comes from `extension/manifest.json`.** Bump it there first — the
 extension reads its own version at runtime, so that one edit covers the manifest,
@@ -53,6 +58,16 @@ deciding whether to upgrade.
 - [ ] `dist/SHA256SUMS` present and covering every file
 - [ ] The extension zip loads: unzip it and point Load unpacked at the result
 - [ ] Tag matches the manifest version
+
+## What has been tested
+
+The Linux startup installer is **verified on a real machine**: it installs, is
+`enabled` in `default.target`, answers `/health` with the rig's identity, and
+**survives `kill -9`** — systemd restarts it, new PID, health 200.
+
+The Windows and macOS definitions are **not tested**. They are written from the
+documented behaviour of `schtasks` and `launchd`, not run. Say so in the release
+notes rather than implying all three are proven.
 
 ## Unsigned, and what that means for the notes
 

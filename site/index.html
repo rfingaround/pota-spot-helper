@@ -430,6 +430,56 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       bridge never needs to know what the rig is; it asks.</li>
   </ul>
 
+  <h3>Make it start automatically</h3>
+
+  <p>
+    The bridge has to be running whenever you want to tune, so there is an
+    installer for each platform. All three register it <strong>for your user
+    only</strong> — no admin or root needed, because it only speaks TCP to
+    loopback.
+  </p>
+
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr><th>Platform</th><th>How</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Linux</strong></td>
+          <td>
+            <code>service/install-service.sh</code> — a systemd <em>user</em> unit.
+            <br>
+            Note: a user unit stops when your last session ends unless lingering
+            is on. For a machine you are not always logged into:
+            <code>sudo loginctl enable-linger $USER</code>
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Windows</strong></td>
+          <td>
+            <code>install-service.bat</code> — a per-user logon task via
+            <code>schtasks</code>. No admin prompt.
+          </td>
+        </tr>
+        <tr>
+          <td><strong>macOS</strong></td>
+          <td>
+            <code>com.rfingaround.pota-bridge.plist</code> — a launchd
+            <strong>agent</strong> in <code>~/Library/LaunchAgents/</code>. Edit
+            the path inside it first; launchd does not expand <code>~</code>.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    Start-up order does not matter. The bridge dials a fresh connection for every
+    request, so it is happy to start before <code>rigctld</code> and will work
+    the moment the rig appears.
+  </p>
+
   <h2 id="firstrun">First run</h2>
 
   <ol>

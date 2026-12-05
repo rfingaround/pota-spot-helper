@@ -1,0 +1,28 @@
+[Unit]
+Description=POTA Spot Helper bridge — HTTP to rigctld
+Documentation=https://rfingaround.com/pota-spot-helper/
+# Wants, not Requires: the bridge is happy to start before rigctld. It dials a
+# fresh connection per request, so nothing is cached and nothing needs to be up
+# first. Starting early and failing politely beats not starting at all.
+Wants=network.target
+After=network.target
+
+[Service]
+Type=simple
+# --user unit: runs as you, needs no root. The bridge only speaks TCP to
+# loopback; it never touches the serial device, so it needs no dialout group.
+ExecStart=%h/.local/bin/pota-bridge
+
+# Restart on failure, but not in a tight loop — a port conflict would otherwise
+# spin. systemd also gives up after StartLimitBurst within StartLimitIntervalSec
+# (defaults: 5 in 10s), which is the right behaviour for a permanently broken
+# config: stop trying and leave a clear failed state.
+Restart=on-failure
+RestartSec=5
+
+# Log to the journal, and the bridge also appends to ~/.pota-bridge.log.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

@@ -46,6 +46,19 @@ unzip -l "$DIST/pota-spot-helper-${VERSION}.zip" | grep -q "^ *[0-9]* .*manifest
 printf "  %-42s %s\n" "pota-spot-helper-${VERSION}.zip" "$(du -h "$DIST/pota-spot-helper-${VERSION}.zip" | cut -f1)"
 
 # ---------------------------------------------------------------------------
+# The startup installers
+# ---------------------------------------------------------------------------
+# Separate from the extension zip on purpose: these belong with the BRIDGE, not
+# the extension, and someone installing only the extension should not have to
+# download them.
+echo "service installers…"
+(
+  cd service
+  zip -qr "$DIST/pota-bridge-service-${VERSION}.zip" .
+)
+printf "  %-42s %s\n" "pota-bridge-service-${VERSION}.zip" "$(du -h "$DIST/pota-bridge-service-${VERSION}.zip" | cut -f1)"
+
+# ---------------------------------------------------------------------------
 # The bridge
 # ---------------------------------------------------------------------------
 echo "bridge…"

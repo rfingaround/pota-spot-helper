@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd agent for the POTA Spot Helper bridge.
+
+  Install to ~/Library/LaunchAgents/ and load with:
+      launchctl load -w ~/Library/LaunchAgents/com.rfingaround.pota-bridge.plist
+
+  Why an AGENT (~/Library/LaunchAgents) and not a daemon (/Library/LaunchDaemons):
+  a daemon runs as root, and this does not need root — it only speaks TCP to
+  loopback. A user agent is the right scope.
+
+  EDIT the ProgramArguments path below: %h is not expanded by launchd the way
+  systemd does it, so the absolute path must be written out.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.rfingaround.pota-bridge</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/CHANGEME/.local/bin/pota-bridge</string>
+    </array>
+
+    <!--
+      Start at login and keep it running. The bridge dials a fresh connection per
+      request, so it does not matter whether rigctld is up yet — starting early
+      and failing politely beats not starting.
+    -->
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!-- Restart if it exits, with a pause so a port conflict cannot spin. -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <!-- Logs. The bridge also appends to ~/.pota-bridge.log. -->
+    <key>StandardOutPath</key>
+    <string>/tmp/pota-bridge.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/pota-bridge.err.log</string>
+
+    <!--
+      Do NOT add NSLocalNetworkUsageDescription here. The bridge talks to
+      127.0.0.1 only, and macOS does not treat loopback as "local network", so
+      no privacy prompt applies. That would only change if the bridge were
+      pointed at another machine.
+    -->
+</dict>
+</plist>
