@@ -169,7 +169,9 @@ PY
 
 echo
 echo "copying…"
-rsync -az --delete ./ "$STAGE/" >/dev/null 2>&1 || true
+# NOT `rsync ./ "$STAGE/"` first — that was here, and it copied the source back
+# over the staged copy, undoing the banner that had just been injected. The
+# staged directory is the source of truth once the banner is in it.
 rsync -az --delete "$STAGE/" "${HOST}:${DEST}"
 
 echo "done."
