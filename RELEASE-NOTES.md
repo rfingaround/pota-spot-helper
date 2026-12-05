@@ -6,15 +6,28 @@ tried and cannot hear, so you stop re-trying it.
 
 ## Download
 
-**`pota-spot-helper-0.2.0.zip`** — the extension. Unzip it somewhere permanent,
-then `chrome://extensions` → Developer mode → **Load unpacked** → point it at the
-unzipped folder.
+**One file per platform.** Pick yours, unpack it, and everything is inside — the
+bridge, its startup installer, the extension, and these notes.
 
-**`pota-bridge-*`** — the bridge, for the machine with the radio attached. Pick
-your platform. It is a single static binary; there is nothing to install.
+| Your platform | Download |
+|---|---|
+| Linux, x86_64 | `pota-spot-helper-0.2.0-linux-x86_64.tar.gz` |
+| Linux, arm64 (Raspberry Pi etc.) | `pota-spot-helper-0.2.0-linux-aarch64.tar.gz` |
+| macOS, Apple Silicon | `pota-spot-helper-0.2.0-macos-apple-silicon.tar.gz` |
+| macOS, Intel | `pota-spot-helper-0.2.0-macos-intel.tar.gz` |
+| Windows, 64-bit | `pota-spot-helper-0.2.0-windows-x86_64.zip` |
 
-You need **Hamlib's `rigctld`** running and reachable on loopback. If you already
-run WSJT-X, fldigi or a logger, you probably have it.
+Unpack it and you get one folder containing:
+
+- **the bridge** — a single static binary, nothing to install
+- **its startup installer** for your platform
+- **`pota-spot-helper-0.2.0.zip`** — the extension. Unzip that too, then
+  `chrome://extensions` → Developer mode → **Load unpacked** → point it at the
+  unzipped folder.
+- these notes, and a README for the startup installer
+
+You also need **Hamlib's `rigctld`** running and reachable on loopback. If you
+already run WSJT-X, fldigi or a logger, you probably have it.
 
 ## The bridge is unsigned
 
@@ -30,17 +43,35 @@ Deliberate, for now. It means a one-time step on two of three platforms:
 
 ## Setup
 
-1. Start the bridge on the radio machine:
+1. Unpack the archive for your platform. You get one folder.
+
+2. Start the bridge from inside it:
 
    ```sh
-   ./pota-bridge-linux-amd64
+   ./pota-bridge-linux-amd64          # Linux
+   ./pota-bridge-darwin-arm64         # macOS Apple Silicon
    ```
 
-   It prints your rig's power state and identity on startup.
+   (On Windows, `pota-bridge-windows-amd64.exe`.) It prints your rig's power
+   state and identity on startup.
 
-2. Load the extension as above.
-3. Open its settings and click **Test bridge**. It should report your rig.
-4. **Dry run is on by default.** Clicking Tune logs what it would send and
+3. **Make it start automatically** — run the installer that came with it:
+
+   | Platform | Run |
+   |---|---|
+   | Linux | `./install-service.sh` |
+   | Windows | `install-service.bat` |
+   | macOS | see the README — copy the `.plist` to `~/Library/LaunchAgents/`, after editing the path inside it |
+
+   None of them need admin. Start-up order does not matter: the bridge dials a
+   fresh connection per request, so it works whether or not `rigctld` is up yet.
+
+4. Unzip `pota-spot-helper-0.2.0.zip` and load it unpacked, as above.
+
+5. Open the extension's settings and click **Test bridge**. It should report
+   your rig.
+
+6. **Dry run is on by default.** Clicking Tune logs what it would send and
    nothing moves. Turn it off when you are ready.
 
 ### Two dry runs

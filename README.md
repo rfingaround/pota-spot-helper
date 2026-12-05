@@ -82,6 +82,7 @@ bridge/
   pota-bridge.py      the reference implementation (same API)
 service/              run the bridge at startup (systemd / schtasks / launchd)
 site/                 the website (static, no build step)
+release.sh            packages one archive per platform into dist/
 ```
 
 ## Running it
@@ -94,9 +95,10 @@ file, no runtime to install:
 ./pota-bridge -dry-run               # log commands, never send them
 ```
 
-Build one with `bridge/go/build.sh`, or grab a release. Prefer to run it from
-source? `python3 bridge/pota-bridge.py` is the reference implementation — same
-API, same behaviour, stdlib only.
+Build one with `bridge/go/build.sh`, or take a **release** — each platform's
+archive contains the bridge, its startup installer and the extension in one
+download. Prefer to run it from source? `python3 bridge/pota-bridge.py` is the
+reference implementation — same API, same behaviour, stdlib only.
 
 It prints the rig power state on startup and logs every request to
 `~/.pota-bridge.log`.
