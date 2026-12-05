@@ -35,7 +35,7 @@ happened to be in the directory at copy time.
 |---|---|
 | `index.html` | `README.md` — deploy notes, screenshot instructions |
 | `icon-512.png`, `icon-128.png` | `deploy.sh` itself |
-| `glyph-tune.svg`, `glyph-mark.svg` | anything else added later |
+| `glyph-tune.svg`, `glyph-mark.svg` | `shoot-views.py` — a development tool |
 | `shots/` | |
 
 To publish something new, add it to the `PUBLIC` array in `deploy.sh` — it will
@@ -54,16 +54,19 @@ The root redirects to Instagram, deliberately — `index.php` →
 ## Screenshots
 
 `shots/` holds real captures, not mockups. They were taken on **elf** with
-Chromium and the extension actually loaded, against live pota.app:
+Chromium and the extension actually loaded, against live pota.app.
+
+The three view modes are captured by `shoot-views.py`, which drives Chrome over
+the DevTools Protocol — see below for why that is necessary.
 
 ```sh
-# Chromium, not Google Chrome — Chrome refuses --load-extension
+# one-off captures (no view switching needed)
 chromium-browser --headless=new --disable-gpu --no-sandbox \
   --load-extension=~/pota-spot-helper/extension \
   --disable-extensions-except=~/pota-spot-helper/extension \
   --user-data-dir=/tmp/shots/s1 \
   --virtual-time-budget=25000 --window-size=1600,1000 \
-  --screenshot=01-spots-page.png "https://pota.app/#/"
+  --screenshot=02-buttons-detail.png "https://pota.app/#/"
 ```
 
 Two things that matter for reproducing them:
@@ -74,7 +77,40 @@ Two things that matter for reproducing them:
 - **`--virtual-time-budget=25000`** — the spots list is fetched after load, and
   a shorter budget captures an empty table.
 
-`03-buttons-detail.png` is a crop of `01-spots-page.png`, not a separate shot.
+### The three view modes need a different approach
+
+The view mode is a **persisted account setting on pota.app** — not localStorage,
+not the URL. So it cannot be pre-seeded by loading a different address; the
+dropdown has to actually be operated. `shoot-views.py` does that:
+
+```sh
+# start Chrome with a debugging port and the extension loaded
+chromium-browser --headless=new --disable-gpu --no-sandbox \
+  --load-extension=~/pota-spot-helper/extension \
+  --disable-extensions-except=~/pota-spot-helper/extension \
+  --user-data-dir=/tmp/viewshots/prof \
+  --remote-debugging-port=9222 --remote-allow-origins=* \
+  --window-size=1600,1100 "https://pota.app/#/" &
+
+# then drive it (needs websocket-client; a venv is fine)
+python3 shoot-views.py --port 9222 --out ./shots
+```
+
+It renames its output to `table.png`, `list.png`, `card.png`; they are checked in
+as `04-view-table.png`, `05-view-list.png` and `06-view-card.png`.
+
+**Two traps it documents in the code, both of which cost time:**
+
+1. **A synthetic `.click()` does not open the dropdown.** Vuetify's v-select
+   opens on `mousedown`, so it needs real mouse events — `Input.dispatchMouseEvent`
+   over the protocol, not JS.
+2. **The menu renders in a detached overlay** under `.v-overlay-container`, not
+   inside the select. Options must be searched document-wide.
+
+It also prints the spot and button counts per view, which is how you tell a
+screenshot that worked from one that silently captured an empty page.
+
+`02-buttons-detail.png` is a crop, not a separate capture.
 
 ## Keeping it in step
 

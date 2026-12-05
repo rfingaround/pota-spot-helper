@@ -265,20 +265,46 @@
     page changes.
   </p>
 
-  <figure>
-    <img src="shots/01-spots-page.png" alt="The pota.app spots page with the extension loaded: two extra buttons appear at the end of each spot row.">
-    <figcaption>
-      Live pota.app with the extension loaded. The two dark tiles at the end of
-      each row are ours.
-    </figcaption>
-  </figure>
-
   <figure class="detail">
-    <img src="shots/03-buttons-detail.png" alt="Close-up of the two injected buttons: a dial with a yellow needle, and a speaker with a yellow slash.">
+    <img src="shots/02-buttons-detail.png" alt="Close-up of the two injected buttons: a dial with a yellow needle, and a speaker with a yellow slash.">
     <figcaption>
       <strong>Tune</strong> (dial with yellow needle) and
       <strong>can't hear this</strong> (speaker with a slash). The dashed ring
       around the dial means dry run is on — nothing will move.
+    </figcaption>
+  </figure>
+
+  <h3>It works in all three view modes</h3>
+
+  <p>
+    pota.app shows spots as a table, a list or a grid of cards, and the layout of
+    the buttons changes with each. All three are supported — the screenshots below
+    are real, taken on live pota.app with the extension loaded.
+  </p>
+
+  <figure>
+    <img src="shots/04-view-table.png" alt="Table view: a dense table of spots, with the two extension buttons at the end of every row.">
+    <figcaption>
+      <strong>Table</strong> — the buttons sit at the end of each row, after the
+      spotter's comment and before the site's own controls.
+    </figcaption>
+  </figure>
+
+  <figure>
+    <img src="shots/05-view-list.png" alt="List view: a narrower list of spots, with the two extension buttons at the end of every row.">
+    <figcaption>
+      <strong>List</strong> — fewer columns, so the row is shorter. Same buttons,
+      same place.
+    </figcaption>
+  </figure>
+
+  <figure>
+    <img src="shots/06-view-card.png" alt="Card view: a grid of spot cards, with the two extension buttons in the action row at the bottom of every card.">
+    <figcaption>
+      <strong>Card</strong> — a grid rather than rows. The buttons go in each
+      card's action row. Card view is the one that catches naive extensions out:
+      the spot is a <code>&lt;div&gt;</code>, not a table row, so anything looking
+      for <code>&lt;tr&gt;</code> finds nothing here.
     </figcaption>
   </figure>
 
