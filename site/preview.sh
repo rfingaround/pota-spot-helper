@@ -174,6 +174,12 @@ echo "copying…"
 # staged directory is the source of truth once the banner is in it.
 rsync -az --delete "$STAGE/" "${HOST}:${DEST}"
 
+# rsync creates the destination with the LOCAL umask, which gave a preview
+# directory of drwx------ — no execute bit for group or other, so nginx could not
+# traverse it and the preview returned 403. The released directory is 755; make
+# the preview match.
+ssh "$HOST" "chmod 755 '$DEST' '$DEST'/shots 2>/dev/null; find '$DEST' -type d -exec chmod 755 {} +"
+
 echo "done."
 echo
 echo "preview: https://rfingaround.com/pota-spot-helper/${VERSION}/"
