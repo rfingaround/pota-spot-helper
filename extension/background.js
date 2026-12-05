@@ -1,0 +1,107 @@
+/*
+ * background.js — MV3 service worker.
+ *
+ * Holds the bridge URL so the page never learns it, and does the actual fetch.
+ * Fire-and-forget: one request per click, no persistent connection. That keeps
+ * us clear of the service-worker lifetime problem entirely.
+ *
+ * See the topic's plugin-design.md for why the bridge exists at all:
+ * extensions speak HTTP/WebSocket, rigctld speaks raw TCP.
+ */
+
+const DEFAULTS = {
+  bridgeUrl: "http://127.0.0.1:8730",
+  dryRun: true
+};
+
+// ---------------------------------------------------------------------------
+// Debug log — a ring buffer of the last DEBUG_CAP events.
+//
+// Lives in the SERVICE WORKER, not the content script, so there is one writer
+// and no read-modify-write race between contexts. content.js sends events here
+// by message. Popup reads them back.
+//
+// Bounded on purpose: a debug log that grows without limit is a liability, and
+// "the last N events" is what actually answers "what just happened?".
+//
+// PRIVACY: entries contain callsigns, park references and frequencies. It is a
+// local file on the operator's own machine, never sent anywhere automatically —
+// but that is worth knowing before pasting one into a public issue.
+// ---------------------------------------------------------------------------
+const DEBUG_CAP = 50;
+const DEBUG_KEY = "debugLog";
+
+async function logEvent(kind, detail) {
+  try {
+    const stored = await chrome.storage.local.get(DEBUG_KEY);
+    const entries = stored[DEBUG_KEY] || [];
+    entries.push({ t: Date.now(), kind, detail });
+    while (entries.length > DEBUG_CAP) entries.shift();
+    await chrome.storage.local.set({ [DEBUG_KEY]: entries });
+  } catch (err) {
+    // Never let logging break a tune.
+    console.warn("[POTA Spot Helper] could not write debug log:", err);
+  }
+}
+
+async function getSettings() {
+  const stored = await chrome.storage.sync.get(DEFAULTS);
+  return { ...DEFAULTS, ...stored };
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg) return false;
+
+  // A log line from the content script. Fire and forget.
+  if (msg.type === "log") {
+    logEvent(msg.kind, msg.detail);
+    return false;
+  }
+
+  if (msg.type !== "tune") return false;
+
+  (async () => {
+    const settings = await getSettings();
+    const payload = {
+      hz: msg.hz,
+      mode: msg.mode,
+      band: msg.band,
+      callsign: msg.callsign,
+      ref: msg.ref,
+      spotId: msg.spotId
+    };
+
+    if (settings.dryRun) {
+      logEvent("tune.dryrun", payload);
+      console.log("[POTA Spot Helper] DRY RUN — would send:", payload);
+      sendResponse({ ok: true, dryRun: true, sent: payload });
+      return;
+    }
+
+    logEvent("tune.request", { url: settings.bridgeUrl, ...payload });
+
+    try {
+      const res = await fetch(settings.bridgeUrl + "/tune", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const body = await res.json().catch(() => ({}));
+      logEvent("tune.response", {
+        status: res.status,
+        ok: body.ok,
+        asked: payload.hz,
+        rig: body.read_back && body.read_back.hz,
+        mode: body.read_back && body.read_back.mode,
+        why: body.frequency || body.mode || body.error || undefined
+      });
+      sendResponse({ ok: res.ok && body.ok !== false, status: res.status, ...body });
+    } catch (err) {
+      // Most common cause: the bridge is not running.
+      logEvent("tune.error", { url: settings.bridgeUrl, error: String(err) });
+      sendResponse({ ok: false, error: String(err), hint: "is the bridge running?" });
+    }
+  })();
+
+  return true; // keep the channel open for the async response
+});

@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POTA Spot Helper — tune your rig from the spot list</title>
+<meta name="description" content="A browser extension that adds Tune and can't-hear-this buttons to the pota.app spots page. Sets your rig's frequency and mode with one click. Free, open source, nothing leaves your machine.">
+<meta name="theme-color" content="#101214">
+<link rel="icon" href="icon-128.png">
+<link rel="apple-touch-icon" href="icon-128.png">
+
+<meta property="og:title" content="POTA Spot Helper">
+<meta property="og:description" content="Click a spot, tune the rig. A browser extension for the pota.app spots page.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rfingaround.com/pota-spot-helper/">
+<meta property="og:image" content="https://rfingaround.com/pota-spot-helper/icon-512.png">
+
+<style>
+  :root {
+    --charcoal: #101214;
+    --ink: #1c1e21;
+    --muted: #5a6068;
+    --line: #e3e6ea;
+    --paper: #ffffff;
+    --wash: #f7f8fa;
+    --signal: #ffd21a;
+    --amber: #f5a900;
+    --silver: #aeb4bc;
+    --deep: #050607;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+
+  a { color: #0b57d0; }
+  a:hover { color: #0842a0; }
+
+  .wrap { max-width: 52rem; margin: 0 auto; padding: 0 1.25rem; }
+
+  /* ---------- header ---------- */
+
+  header {
+    background: var(--charcoal);
+    color: var(--wash);
+    padding: 3rem 0 2.5rem;
+  }
+  .head { display: flex; gap: 1.6rem; align-items: center; flex-wrap: wrap; }
+  header img.mark { width: 104px; height: 104px; flex: 0 0 auto; }
+  header h1 { margin: 0 0 0.35rem; font-size: 2rem; letter-spacing: -0.01em; }
+  header .tag { margin: 0; color: var(--silver); font-size: 1.06rem; max-width: 34rem; }
+  header .free { margin: 0.5rem 0 0; font-size: 0.86rem; color: var(--signal); }
+
+  /* ---------- layout ---------- */
+
+  main { padding: 2.5rem 0 3rem; }
+
+  h2 {
+    font-size: 1.3rem;
+    margin: 3rem 0 0.8rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--line);
+  }
+  h2:first-child { margin-top: 0; }
+
+  h3 { font-size: 1.02rem; margin: 1.7rem 0 0.4rem; }
+  p { margin: 0.75rem 0; }
+  ul, ol { margin: 0.75rem 0; padding-left: 1.35rem; }
+  li { margin: 0.4rem 0; }
+
+  code {
+    font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    background: var(--wash);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0.05em 0.32em;
+  }
+
+  pre {
+    background: var(--charcoal);
+    color: #e8eaed;
+    border-radius: 8px;
+    padding: 1rem 1.1rem;
+    overflow-x: auto;
+    font: 0.86rem/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre code { background: none; border: 0; padding: 0; color: inherit; font-size: 1em; }
+
+  /* ---------- buttons ---------- */
+
+  .cta { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 1.3rem 0 0.4rem; }
+
+  .btn {
+    display: inline-block;
+    padding: 0.72rem 1.35rem;
+    border-radius: 8px;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .btn.primary { background: var(--signal); color: var(--deep); }
+  .btn.primary:hover { background: var(--amber); color: var(--deep); }
+  .btn.ghost { border-color: #444a52; color: var(--wash); }
+  .btn.ghost:hover { border-color: var(--silver); color: #fff; }
+  .btn.on-light { border-color: #c9ced6; color: var(--ink); background: #fff; }
+  .btn.on-light:hover { border-color: #9aa2ad; color: var(--ink); }
+  .btn.small { padding: 0.45rem 0.9rem; font-size: 0.9rem; }
+
+  /* ---------- screenshots ---------- */
+
+  figure { margin: 1.4rem 0; }
+  figure img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  figure.detail img { max-width: 30rem; }
+  figcaption {
+    margin-top: 0.55rem;
+    font-size: 0.87rem;
+    color: var(--muted);
+  }
+
+  /* ---------- tables ---------- */
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1.1rem 0;
+    font-size: 0.93rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 0.5rem 0.7rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  th { background: var(--wash); font-weight: 600; white-space: nowrap; }
+  td code { white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+
+  /* ---------- the inline button demo ---------- */
+
+  .preview {
+    background: var(--wash);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.1rem 1.2rem;
+    margin: 1.2rem 0;
+    overflow-x: auto;
+  }
+  table.demo { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: 0.92rem; margin: 0; }
+  table.demo td { padding: 0.35rem 0.4rem; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  table.demo tr:last-child td { border-bottom: 0; }
+  table.demo .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  table.demo tr.marked { color: rgba(130,130,130,0.9); }
+  table.demo tr.marked .mono { text-decoration: line-through; }
+
+  .chip {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; border-radius: 5px;
+    background: var(--charcoal); vertical-align: middle;
+  }
+  .chip img { width: 20px; height: 20px; display: block; }
+  .chip.on { background: #c62828; }
+  .chip.dry { outline: 1px dashed #7a5cff; outline-offset: 1px; }
+  .demo-row { display: flex; gap: 8px; align-items: center; }
+
+  /* ---------- callouts ---------- */
+
+  .note {
+    border-left: 4px solid var(--signal);
+    background: #fffdf2;
+    padding: 0.9rem 1.05rem;
+    border-radius: 0 8px 8px 0;
+    margin: 1.3rem 0;
+  }
+  .note strong:first-child { display: block; margin-bottom: 0.25rem; }
+  .warn { border-left-color: #c62828; background: #fff6f6; }
+  .ok { border-left-color: #2e7d32; background: #f4fbf4; }
+
+  /* ---------- downloads ---------- */
+
+  .dl {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.1rem 1.2rem;
+    margin: 1.2rem 0;
+  }
+  .dl h3 { margin-top: 0; }
+  table.dl-table { margin: 0.6rem 0 0; }
+  table.dl-table td:first-child { white-space: nowrap; }
+
+  /* ---------- faq ---------- */
+
+  details {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.75rem 1.05rem;
+    margin: 0.6rem 0;
+    background: #fff;
+  }
+  details[open] { background: var(--wash); }
+  summary { cursor: pointer; font-weight: 600; }
+  details > *:last-child { margin-bottom: 0.2rem; }
+
+  /* ---------- footer ---------- */
+
+  footer {
+    border-top: 1px solid var(--line);
+    padding: 1.6rem 0 3rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  footer p { margin: 0.4rem 0; }
+  .disclaimer {
+    margin-top: 1.1rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 34rem) {
+    header h1 { font-size: 1.55rem; }
+    header img.mark { width: 76px; height: 76px; }
+    .btn { width: 100%; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap head">
+    <img class="mark" src="icon-512.png" alt="" width="104" height="104">
+    <div>
+      <h1>POTA Spot Helper</h1>
+      <p class="tag">
+        Click a spot, tune the rig. Two buttons on the pota.app spots page —
+        one sets your radio to the spot, one marks it as not heard.
+      </p>
+      <p class="free">Free · Open source (MIT) · Nothing leaves your machine</p>
+      <div class="cta">
+        <a class="btn primary" href="#download">Download</a>
+        <a class="btn ghost" href="https://github.com/rfingaround/pota-spot-helper">Source on GitHub</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h2>What it looks like</h2>
+
+  <p>
+    Two extra buttons appear at the end of every spot row. Nothing else about the
+    page changes.
+  </p>
+
+  <figure>
+    <img src="shots/01-spots-page.png" alt="The pota.app spots page with the extension loaded: two extra buttons appear at the end of each spot row.">
+    <figcaption>
+      Live pota.app with the extension loaded. The two dark tiles at the end of
+      each row are ours.
+    </figcaption>
+  </figure>
+
+  <figure class="detail">
+    <img src="shots/03-buttons-detail.png" alt="Close-up of the two injected buttons: a dial with a yellow needle, and a speaker with a yellow slash.">
+    <figcaption>
+      <strong>Tune</strong> (dial with yellow needle) and
+      <strong>can't hear this</strong> (speaker with a slash). The dashed ring
+      around the dial means dry run is on — nothing will move.
+    </figcaption>
+  </figure>
+
+  <div class="preview">
+    <table class="demo">
+      <tbody>
+        <tr>
+          <td class="mono">now</td>
+          <td class="mono">NX9T</td>
+          <td>7177</td>
+          <td>LSB</td>
+          <td class="mono">US-6888</td>
+          <td>
+            <span class="demo-row">
+              <span class="chip dry"><img src="glyph-tune.svg" alt="Tune"></span>
+              <span class="chip"><img src="glyph-mark.svg" alt="Mark as can't hear"></span>
+            </span>
+          </td>
+        </tr>
+        <tr class="marked">
+          <td class="mono">3m</td>
+          <td class="mono">K1SN</td>
+          <td>14059</td>
+          <td>CW</td>
+          <td class="mono">US-1299</td>
+          <td>
+            <span class="demo-row">
+              <span class="chip"><img src="glyph-tune.svg" alt="Tune"></span>
+              <span class="chip on"><img src="glyph-mark.svg" alt="Marked as can't hear"></span>
+            </span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    The second row shows the mark in use: the row dims and the callsigns are
+    struck through, but the spot stays visible and clickable so you can change
+    your mind.
+  </p>
+
+  <h2>What the buttons do</h2>
+
+  <h3>Tune</h3>
+
+  <p>
+    Sets your rig to the spot's <strong>frequency and mode</strong>. A spot is
+    both, so setting only the frequency would land you on the right channel in
+    the wrong mode — that is not "tuned to the spot".
+  </p>
+
+  <p>What it sends, in order:</p>
+
+  <pre><code>F 7177000        set frequency, in Hz
+M LSB 0          set mode, and the mode's default filter width</code></pre>
+
+  <p>
+    Frequency first, because that is the order a rig is retuned by hand and it
+    avoids a moment in a data mode on the old frequency.
+  </p>
+
+  <p>
+    <strong>It checks the result.</strong> <code>rigctld</code> answers
+    <code>RPRT 0</code> — "fine" — for a mode it does not recognise, and the rig
+    silently stays put. So after every tune the bridge reads the frequency and
+    mode back and compares. A mismatch is reported as
+    <em>"asked NOPE, rig reports LSB"</em> rather than pretending it worked.
+  </p>
+
+  <h3>Can't hear this</h3>
+
+  <p>
+    A local, visual note to yourself. Once you have tried a station and it is not
+    coming in, mark it and stop re-trying it.
+  </p>
+
+  <ul>
+    <li><strong>Keyed on callsign + band + park.</strong> Band because "can't hear
+      them on 40m" is a propagation statement, not a statement about the operator —
+      they may be perfectly workable on 20m. Park because an activator moves
+      between parks, and not hearing them from one says nothing about the next.</li>
+    <li><strong>Expires after 15 minutes</strong> — roughly the life of a spot. The
+      mark is about right now.</li>
+    <li><strong>Stays on this machine.</strong> It depends on your antenna and your
+      location, so syncing it elsewhere would be wrong.</li>
+    <li><strong>Never touches the rig</strong> and never hides the spot.</li>
+  </ul>
+
+  <h2 id="download">Download</h2>
+
+  <p>Two pieces: the extension, and a small local program called the bridge.</p>
+
+  <div class="dl">
+    <h3>1. The extension</h3>
+    <p>
+      Chrome and Chromium-family browsers (Edge, Brave, Vivaldi, Opera).
+    </p>
+    <p>
+      <a class="btn primary small" href="https://github.com/rfingaround/pota-spot-helper/releases">Get the extension</a>
+    </p>
+    <p>
+      Until it is on the Chrome Web Store, install it unpacked:
+      <code>chrome://extensions</code> → turn on <strong>Developer mode</strong> →
+      <strong>Load unpacked</strong> → point it at the <code>extension/</code>
+      folder.
+    </p>
+  </div>
+
+  <div class="dl">
+    <h3>2. The bridge</h3>
+    <p>
+      Run this on the machine with the radio attached. A single file, no runtime
+      to install.
+    </p>
+    <div class="scroll">
+      <table class="dl-table">
+        <tbody>
+          <tr>
+            <td><strong>Linux</strong></td>
+            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases">pota-bridge-linux-amd64</a> · <a href="https://github.com/rfingaround/pota-spot-helper/releases">arm64</a></td>
+          </tr>
+          <tr>
+            <td><strong>macOS</strong></td>
+            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases">Apple Silicon</a> · <a href="https://github.com/rfingaround/pota-spot-helper/releases">Intel</a></td>
+          </tr>
+          <tr>
+            <td><strong>Windows</strong></td>
+            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases">pota-bridge-windows-amd64.exe</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The binaries are <strong>unsigned</strong>, so each platform makes you say
+      yes once. See <a href="#firstrun">first run</a> below.
+    </p>
+  </div>
+
+  <h3>Requirements</h3>
+
+  <ul>
+    <li><strong>Hamlib's <code>rigctld</code></strong>, running and reachable on
+      loopback. This is what actually talks to your rig. If you already run
+      WSJT-X, fldigi or a logger, you may already have it.</li>
+    <li><strong>The bridge</strong>, above. A browser extension cannot open a TCP
+      socket, so something local has to do the translating.</li>
+    <li><strong>Your rig configured in <code>rigctld</code></strong> — for example
+      <code>rigctld -m 1042 -r /dev/ttyUSB0 -s 38400 -T 127.0.0.1</code>. The
+      bridge never needs to know what the rig is; it asks.</li>
+  </ul>
+
+  <h2 id="firstrun">First run</h2>
+
+  <ol>
+    <li><strong>Start the bridge</strong> on the radio machine:
+      <pre><code>./pota-bridge</code></pre>
+      It prints your rig's power state and identity on startup, and logs every
+      request to <code>~/.pota-bridge.log</code>.</li>
+    <li><strong>Load the extension</strong> as above.</li>
+    <li><strong>Open its settings</strong> and click <strong>Test bridge</strong>.
+      It should report your rig — model, Hamlib version, power state.</li>
+    <li><strong>Turn off dry run</strong> when you are ready to let it move the
+      rig. It is on by default, deliberately.</li>
+  </ol>
+
+  <div class="note">
+    <strong>Two dry runs, and either one stops everything.</strong>
+    The extension has one (settings and popup) and the bridge has its own
+    <code>-dry-run</code> flag. If a click does nothing, this is almost always
+    why. The popup shows the state of both.
+  </div>
+
+  <h3>The bridge is unsigned</h3>
+
+  <p>
+    Deliberate, for now. It means a one-time step on two of three platforms:
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Platform</th><th>What you do</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Linux</strong></td>
+        <td><code>chmod +x</code> and run it. Nothing else.</td>
+      </tr>
+      <tr>
+        <td><strong>Windows</strong></td>
+        <td>SmartScreen appears → <strong>More info</strong> → <strong>Run anyway</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>macOS</strong></td>
+        <td>
+          Try to open it; it gets blocked. Then
+          <strong>System Settings → Privacy &amp; Security</strong>, scroll down,
+          <strong>Open Anyway</strong>, then <strong>Open</strong>, then your
+          password. It is saved as an exception afterwards.
+          <br><br>
+          Note: the button only appears for about an hour after you try to open
+          it — if it has gone, try opening the binary again.
+          <br><br>
+          CLI equivalent: <code>xattr -dr com.apple.quarantine ./pota-bridge</code>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Why a separate program is needed</h2>
+
+  <p>
+    A browser extension can only speak HTTP and WebSocket.
+    <code>rigctld</code> speaks a raw TCP line protocol — you send it
+    <code>F 7177000</code> on a socket and read a line back. Sending it an HTTP
+    request is a protocol mismatch that no permission can fix.
+  </p>
+
+  <p>So something on the machine has to translate:</p>
+
+  <pre><code>extension  ──HTTP──►  bridge  ──raw TCP──►  rigctld  ──CAT──►  rig</code></pre>
+
+  <p>
+    The bridge is that thing, and it is deliberately small — a few hundred lines,
+    no dependencies, and it does <strong>not</strong> link libhamlib.
+    <code>rigctld</code> already does the Hamlib work.
+  </p>
+
+  <h2>Nothing leaves your machine</h2>
+
+  <p>Worth being explicit about, because it is unusual:</p>
+
+  <ul>
+    <li><strong>No telemetry.</strong> No analytics, no crash reporting, no usage
+      pings.</li>
+    <li><strong>No account.</strong> Nothing to sign into or sign up for.</li>
+    <li><strong>No remote service.</strong> The extension talks to the bridge on
+      <code>127.0.0.1</code>, and to pota.app — the page you already have open.
+      That is the whole list.</li>
+    <li><strong>The debug log stays local.</strong> It exists so you can attach it
+      to a bug report, and it only leaves your machine if you copy it yourself.
+      Callsigns in it are masked by default — a callsign belongs to the activator
+      or spotter, not to us.</li>
+  </ul>
+
+  <div class="note ok">
+    <strong>Reporting a bug</strong>
+    The popup has <em>Copy report to clipboard</em>. It gathers the environment —
+    extension version, browser, bridge version, Hamlib version, rig model, and the
+    last 20 log lines — and puts it on your clipboard. Paste it into a new issue on
+    the <a href="https://github.com/rfingaround/pota-spot-helper/issues">tracker</a>.
+    It is copied, not sent.
+  </div>
+
+  <h2>Known limits, stated plainly</h2>
+
+  <ul>
+    <li><strong>Spots page only.</strong> Not the park page, not the activations
+      page, not the map.</li>
+    <li><strong>Chrome and Chromium-family browsers.</strong> Not Firefox — the
+      background script differs. The rest is portable.</li>
+    <li><strong>The bridge is unauthenticated.</strong> Anything on your machine
+      that can reach <code>127.0.0.1:8730</code> can move the rig. It binds
+      loopback only. There is no token, because a token shipped inside a browser
+      extension is not a secret — anyone can unzip the file.</li>
+    <li><strong>One click moves the radio.</strong> There is no confirmation
+      prompt. That is the point, but it does mean a misclick is a misclick.</li>
+    <li><strong>The binaries are unsigned.</strong> See above.</li>
+  </ul>
+
+  <h2>Questions</h2>
+
+  <details>
+    <summary>I clicked Tune and nothing happened.</summary>
+    <p>
+      Two dry runs, and either one being on means nothing moves. The extension has
+      one (settings, and the popup) and the bridge has its own
+      <code>-dry-run</code> flag. The popup shows both. This is the most common
+      cause by a wide margin.
+    </p>
+    <p>
+      If both are off, check the bridge is running and that
+      <strong>Test bridge</strong> reports your rig.
+    </p>
+  </details>
+
+  <details>
+    <summary>Will it fight with WSJT-X?</summary>
+    <p>
+      Only if you let it. A spot is a frequency <em>and</em> a mode, so tuning
+      normally sets both — and two programs setting the mode on one rig is a
+      fight. Settings has an option to make FT8/FT4 spots
+      <strong>frequency only</strong>, leaving the mode alone for whatever else
+      owns the rig. CW, SSB and the rest always set the mode.
+    </p>
+    <p>
+      <code>rigctld</code> is built for several clients at once, so sharing it is
+      the normal arrangement.
+    </p>
+  </details>
+
+  <details>
+    <summary>My rig doesn't have a mode a spot is using.</summary>
+    <p>
+      The extension asks the rig which modes it supports (Hamlib's
+      <code>M ?</code>) and greys out the button for one it cannot do, rather than
+      sending a command that would silently do nothing. The error names the cause
+      and lists what your rig <em>can</em> do.
+    </p>
+  </details>
+
+  <details>
+    <summary>Does it work with my rig?</summary>
+    <p>
+      If <code>rigctld</code> supports it, this does — that covers hundreds of
+      transceivers. You configure the rig in <code>rigctld</code> itself; the
+      bridge never needs to know what it is, and asks at runtime.
+    </p>
+  </details>
+
+  <details>
+    <summary>What exactly gets sent to my radio?</summary>
+    <p>
+      Two lines of text to <code>rigctld</code> on your own machine, then read
+      back to confirm:
+    </p>
+    <pre><code>F 7177000        frequency in Hz
+M LSB 0          mode, then passband 0 = the mode's default</code></pre>
+    <p>
+      Nothing is sent anywhere else. You can watch it happen:
+      <code>~/.pota-bridge.log</code> records every request and the rig's reply.
+    </p>
+  </details>
+
+  <details>
+    <summary>Can I run it on a different machine from the browser?</summary>
+    <p>
+      No — and that is a design decision, not a limitation we hit. The bridge runs
+      on the machine with the radio, and the extension points at
+      <code>127.0.0.1</code>. Everything stays on loopback: no LAN exposure, no
+      tunnels, nothing to configure.
+    </p>
+  </details>
+
+  <details>
+    <summary>Why "can't hear this" and not just hide the spot?</summary>
+    <p>
+      Hiding is a delete; this is a statement about right now. A hidden spot is
+      one you cannot change your mind about or click again. The mark dims the row
+      and strikes the callsigns but leaves the spot where it is, and it expires on
+      its own after 15 minutes.
+    </p>
+  </details>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>
+      <a href="https://github.com/rfingaround/pota-spot-helper">Source</a> ·
+      <a href="https://github.com/rfingaround/pota-spot-helper/releases">Releases</a> ·
+      <a href="https://github.com/rfingaround/pota-spot-helper/issues">Issues</a> ·
+      <a href="https://github.com/rfingaround/pota-spot-helper/blob/main/LICENSE">MIT License</a>
+    </p>
+    <p>
+      Icon and glyph artwork by RFingAround. Written with
+      <a href="https://github.com/rfingaround/pota-spot-helper">TK1</a>.
+      Built on <a href="https://hamlib.github.io/">Hamlib</a>.
+    </p>
+    <p class="disclaimer">
+      POTA Spot Helper is <strong>not affiliated with or endorsed by Parks on the
+      Air, Inc.</strong> It works with the public pota.app website; it is not part
+      of it. Parks on the Air® is a registered service mark of Parks on the Air,
+      Inc.
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

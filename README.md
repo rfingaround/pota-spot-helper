@@ -1,0 +1,244 @@
+# POTA Spot Helper
+
+Click a spot, tune the rig. Plus a local "can't hear this" mark so you stop
+re-trying a station that is not coming in.
+
+```
+pota.app spot row ──► extension ──HTTP──► bridge ──TCP──► rigctld ──CAT──► rig
+```
+
+**Not affiliated with or endorsed by Parks on the Air, Inc.**
+
+## What it does
+
+Two buttons on each spot row on pota.app's spots page:
+
+- **Tune** — sets the rig to the spot's frequency **and** mode.
+- **Can't hear this** — a local, visual-only mark. Dims the row and strikes the
+  callsign so you can skip it. Never touches the rig, never leaves the machine.
+
+It works on the spots page only. Not the park page, not `/#/activations`, not the
+map.
+
+## Why there is a bridge
+
+A browser extension can speak HTTP(S) and WebSocket. `rigctld` speaks a raw TCP
+line protocol. `fetch("http://127.0.0.1:4532")` sends an HTTP request to something
+expecting `F 7177000\n` — a protocol mismatch that no permission can fix. So
+something on the machine has to translate.
+
+The bridge is that thing, and it is deliberately small: it does **not** link
+libhamlib. `rigctld` already does the Hamlib work.
+
+## Requirements
+
+- `rigctld` running and reachable on loopback (Hamlib). Default port 4532.
+- Chrome (or a Chromium-family browser that supports MV3).
+- **Nothing else** — the bridge is a single static binary with no runtime.
+
+## First run: the bridge is unsigned
+
+The release binaries are **not code-signed**. That is deliberate for now, but it
+means a one-time step on two of three platforms.
+
+**macOS** — the right-click → Open trick no longer works. Instead:
+
+1. Try to open it; it gets blocked.
+2. **System Settings → Privacy & Security** → scroll down → **Open Anyway**.
+3. The warning reappears; click **Open**.
+4. Enter your login password.
+
+Saved as an exception afterwards — normal launches from then on. The button only
+appears for about an hour after you try, so if it is missing, try opening it
+again. CLI equivalent: `xattr -dr com.apple.quarantine ./pota-bridge-darwin-arm64`
+
+**Windows** — SmartScreen: **More info → Run anyway**.
+
+**Linux** — nothing. `chmod +x` and run.
+
+## Where this runs
+
+**On the machine connected to the radio.** No cross-machine logic, no tunnels —
+the whole path is loopback:
+
+```
+chrome ──► 127.0.0.1:8730 bridge ──► 127.0.0.1:4532 rigctld ──► serial
+```
+
+## Layout
+
+```
+extension/            the Chrome extension (MV3, load unpacked)
+  manifest.json
+  content.js          reads [ext-spot], injects the two buttons
+  content.css         the charcoal chip and the mark styling
+  background.js       holds the bridge URL, does the fetch, debug log
+  options.html/.js    settings + About
+  about.js            the project's URLs, in one place
+  popup.html/.js      switches, debug log, copy-report
+  icons/              app icon set + the two button glyphs
+bridge/
+  go/                 the shipped bridge: static binary, cross-compiles
+  pota-bridge.py      the reference implementation (same API)
+site/                 the website (static, no build step)
+```
+
+## Running it
+
+**1. The bridge.** On the radio machine. **Use the Go binary** — a single static
+file, no runtime to install:
+
+```sh
+./pota-bridge                        # 127.0.0.1:8730 -> 127.0.0.1:4532
+./pota-bridge -dry-run               # log commands, never send them
+```
+
+Build one with `bridge/go/build.sh`, or grab a release. Prefer to run it from
+source? `python3 bridge/pota-bridge.py` is the reference implementation — same
+API, same behaviour, stdlib only.
+
+It prints the rig power state on startup and logs every request to
+`~/.pota-bridge.log`.
+
+**2. The extension.** `chrome://extensions` → Developer mode → **Load unpacked** →
+point at `extension/`.
+
+**3. Settings.** Default bridge URL `http://127.0.0.1:8730` — correct as-is.
+**Test bridge** should return the rig's power state.
+
+### Two dry runs — read this before wondering why nothing moved
+
+| Dry run | Set where | Stops |
+|---|---|---|
+| **Extension** | Settings, or the popup checkbox | the extension sending at all |
+| **Bridge** | `--dry-run` flag on `pota-bridge.py` | the bridge writing to rigctld |
+
+**Either one on means nothing moves, and they are independent.** The extension's
+is on by default. The popup shows both.
+
+## What one Tune click sends
+
+```
+F <hz>\n        e.g. F 7177000     (ext-freq is kHz; x1000)
+M <token> 0\n   e.g. M LSB 0       (mode from ext-mode, mapped to Hamlib)
+```
+
+Frequency first, then mode — a spot is both, and that is the order a rig is
+retuned by hand.
+
+**The passband is `0`, deliberately.** That is Hamlib's `RIG_PASSBAND_NORMAL`, so
+a tune also selects the mode's **default filter width**. That is wanted: tuning to
+a spot sets the rig up for the spot. (`-1` = `RIG_PASSBAND_NOCHANGE` would
+preserve your own width instead — one line to change if that is ever preferred.)
+
+Mode mapping: most pass through (`CW`, `LSB`, `USB`, `AM`, `FM`, `RTTY`).
+**`FT8`/`FT4` → `PKTUSB`** (DATA-USB).
+
+### FT8/FT4 and WSJT-X
+
+A spot is a frequency *and* a mode, so tuning sets both. If another program
+(WSJT-X, a logger) already owns the rig over `rigctld`, two clients both setting
+the mode will fight. Settings has an option: **frequency only, leave the mode
+alone**, for FT8/FT4 spots. CW/SSB/RTTY always set the mode.
+
+## The "can't hear this" mark
+
+- Keyed on **callsign + band + park**. Band because it is a propagation statement;
+  park because an activator moves between parks.
+- **TTL 15 minutes** — roughly the life of a spot. The mark is about right now.
+- Stored in `chrome.storage.local`, **not** synced — it depends on this station's
+  antenna and location.
+- The row dims and the callsign is struck through. It does **not** hide the spot,
+  so the mark stays reversible.
+
+## Debug log and bug reports
+
+The popup has **Show debug log** (last 50 events, local only) and **Copy report to
+clipboard**, which gathers the environment — extension, browser, platform,
+date/time, bridge version, Hamlib version, rig model, and the last 20 log lines.
+
+The report is **copied, not sent**. Nothing is transmitted; paste it wherever you
+are filing. Callsigns are masked by default.
+
+## Endpoints
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/health` | bridge up, rigctld reachable, rig power, Hamlib/rig info |
+| GET | `/get` | current frequency and mode |
+| POST | `/tune` | `{"hz": 7177000, "mode": "LSB"}` → `F` then `M` |
+
+`mode` may be omitted: only the frequency is set and the mode is left alone.
+
+## Four things that will bite you
+
+**`RPRT -20` is `RIG_EPOWER` — "rig not powered on".** `rigctld` latches power
+state *per connection*, so a connection opened while the radio was off keeps
+returning `-20` after it is switched on. The bridge opens a fresh connection per
+request and checks `\get_powerstat` first, so "radio is off" is reported as
+itself rather than as a bridge failure.
+
+**`RPRT 0` does not mean the mode changed.** An unrecognised mode token returns
+`RPRT 0` and the rig silently stays put. The bridge **reads frequency and mode
+back after every tune and compares**, so a wrong mode is reported as
+`asked NOPE, rig reports LSB` rather than as success.
+
+**`rigctld` defaults to binding `0.0.0.0`** — the whole network. Run it with
+`-T 127.0.0.1`.
+
+**Reload the extension after editing any `.js`.** A content-script change does not
+take effect otherwise, and the symptom looks like your fix did nothing.
+
+## Assets
+
+`extension/icons/` holds the app icon set (16/20/32/48/128 + a 512 master) and the
+two button glyphs as SVG. `ICON-BRIEF.md` and `art-notes/` hold the design specs
+the artwork was produced against.
+
+The button glyphs sit on a **charcoal chip** (`.psh-chip`), not directly on the
+page. Their palette assumes a dark background, and pota.app is a light theme —
+without the chip the white and silver parts vanish. The chip is also what marks
+the buttons as ours rather than the site's.
+
+## Naming, in the code
+
+Everything the extension adds to the page is prefixed **`psh-`** — classes
+(`psh-btn`, `psh-chip`), state modifiers (`psh-on`, `psh-dryrun`,
+`psh-unsupported`), the row marker (`data-psh`) and the CSS custom property
+(`--psh-accent`). Short, and it cannot collide with pota.app's own classes.
+
+Two of them are **behavioural hooks, not styling** — `psh-tune` and `psh-mark`
+exist so the click handler can tell which button was pressed and so a spot's mark
+state can be found. They have no CSS rules, deliberately.
+
+## Not done yet
+
+- Only the spots page.
+- Store tile (440x280) and marquee (1400x560) for a Web Store listing.
+- A hand-tuned 16px app icon would be better than the downscaled one.
+- **Release binaries are unsigned.** No CI, no release process yet.
+- The website is written but not deployed.
+
+## The website
+
+`site/` holds a static page for
+<https://rfingaround.com/pota-spot-helper/>. One HTML file, no build step, with
+**real screenshots** taken against live pota.app with the extension loaded (see
+`site/README.md` for how, and for deploying).
+
+## Contributing
+
+See `CONTRIBUTING.md`. The short version: two dry runs, the pota.app `ext-hooks`
+contract is deliberate, and `RPRT 0` from rigctld is not proof a mode changed.
+
+## Security
+
+See `SECURITY.md`. The short version: the bridge is unauthenticated by design and
+binds loopback; nothing is transmitted anywhere; the debug log only leaves the
+machine if you copy it.
+
+## License
+
+MIT — see `LICENSE`.
+
+Not affiliated with or endorsed by Parks on the Air, Inc.

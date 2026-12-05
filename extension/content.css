@@ -1,0 +1,152 @@
+/*
+ * content.css — the moderate differentiator.
+ *
+ * Requirement: look native, but never be mistaken for a site button.
+ * A control that moves a radio should be recognisable at a glance.
+ *
+ * The differentiator is now the GLYPH ITSELF: the artwork sits on a charcoal
+ * chip, which gives it the dark background its palette assumes and marks it as
+ * not-the-site in one move. That replaced an accent border, which was weaker and
+ * fought the theme. Deliberately restrained: no badge, no extra chrome.
+ */
+
+button.psh-btn {
+  border-radius: 6px;
+  opacity: 0.92;
+  /* Keep our own box model from adding width: the actions cell is `min`
+     (width:0, nowrap).
+     NOTE: no `margin: 0 !important` here. An earlier version had one, and it
+     silently overrode the `ma-*` spacing class on the element, so the glyph
+     touched the neighbouring icon. Horizontal spacing comes from the class. */
+  box-sizing: border-box;
+}
+
+/*
+ * The glyphs: SVG art on a charcoal chip.
+ *
+ * The artwork carries its own palette (white #F7F8FA, silver #D9DDE2, signal
+ * yellow #FFD21A) and that palette assumes a DARK background — it was drawn for
+ * the charcoal tile in the app icon. On pota.app's light theme the white and
+ * silver parts are invisible against the page, so these are NOT masks: they keep
+ * their colours and the chip supplies the background they expect.
+ *
+ * The chip does double duty — background for the art, and the differentiator.
+ */
+.psh-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background-color: #101214; /* charcoal tile, per the icon palette */
+  box-sizing: border-box;
+  /* the strike-through pseudo-element on an unsupported mode positions against
+     this, so it needs to be a containing block */
+  position: relative;
+}
+
+.psh-glyph {
+  display: block;
+  width: 20px;
+  height: 20px;
+  /* the art is 20px-native; do not let anything resample it */
+  pointer-events: none;
+  user-select: none;
+}
+
+button.psh-btn:hover {
+  opacity: 1;
+  background-color: rgba(16, 18, 20, 0.08) !important;
+}
+
+/* Dry run: the buttons LOOK different on purpose, so "nothing happened" is
+   never a mystery. Dashed ring around the chip = armed but not sending. */
+button.psh-btn.psh-dryrun .psh-chip {
+  outline: 1px dashed var(--psh-accent, #7a5cff);
+  outline-offset: 1px;
+  opacity: 0.85;
+}
+
+/* ---------------------------------------------------------------------------
+ * The "can't hear this" mark.
+ *
+ * Two things change: the button reads as ON, and the whole row reads as muted.
+ * The row is the point — the user is scanning a list of 100+ spots, and the mark
+ * has to be visible without reading anything.
+ *
+ * Deliberately NOT display:none. A hidden spot is one you cannot change your mind
+ * about or click again, and "I can't hear this" is a statement about right now,
+ * not a delete.
+ *
+ * Dimming is done with COLOUR, not `opacity`. An earlier version used opacity
+ * and it was wrong: a parent's opacity multiplies onto its children and cannot be
+ * undone by a child, so `opacity: 1` on our buttons did nothing and the controls
+ * dimmed along with the row. A dimmed button is a button you cannot find again —
+ * which defeats the purpose, since the mark is meant to be reversible.
+ * --------------------------------------------------------------------------- */
+button.psh-btn.psh-on {
+  opacity: 1;
+  background-color: rgba(198, 40, 40, 0.12) !important;
+}
+
+/* Marked: the chip itself goes red, so the state is legible on its own — the row
+   dim is a second signal, not the only one. */
+button.psh-btn.psh-on .psh-chip {
+  background-color: #c62828;
+}
+
+/* A mode this rig cannot do. Dimmed chip and a strike-through, so the button
+   reads as "not available" rather than broken — the spot is fine, the rig just
+   cannot do that mode. The click handler refuses before sending anything. */
+button.psh-btn.psh-unsupported .psh-chip {
+  background-color: #6b6b6b;
+  opacity: 0.6;
+}
+
+button.psh-btn.psh-unsupported .psh-chip::after {
+  content: "";
+  position: absolute;
+  width: 26px;
+  height: 2px;
+  background-color: #c62828;
+  transform: rotate(-45deg);
+}
+
+button.psh-btn.psh-unsupported {
+  cursor: not-allowed;
+}
+
+tr.psh-muted,
+div.psh-muted {
+  color: rgba(130, 130, 130, 0.9);
+}
+
+tr.psh-muted .pota-mono,
+div.psh-muted .pota-mono {
+  text-decoration: line-through;
+}
+
+/* Our controls keep their own colours inside a muted row, so they stay findable.
+   The chip is a solid fill, so it is already immune to the row's text colour —
+   this is just insurance. */
+tr.psh-muted button.psh-btn,
+div.psh-muted button.psh-btn {
+  opacity: 1;
+}
+
+button.psh-btn:disabled {
+  opacity: 0.5;
+}
+
+/* transient result states, cleared after ~2.5s by content.js.
+   Colour the CHIP, not the button — the chip is the visual anchor now. */
+button.psh-btn.psh-ok .psh-chip {
+  background-color: #2e7d32;
+}
+button.psh-btn.psh-err .psh-chip {
+  background-color: #c62828;
+}
+button.psh-btn.psh-dry .psh-chip {
+  background-color: #f9a825;
+}

@@ -1,0 +1,171 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>POTA Spot Helper — Settings</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 1.5rem; max-width: 34rem; }
+    h1 { font-size: 1.1rem; margin: 0 0 1rem; }
+    label { display: block; margin: 1rem 0 0.25rem; font-weight: 600; }
+    input[type=text] { width: 100%; padding: 0.4rem; font-family: monospace; }
+    .hint { color: #666; font-size: 12px; margin-top: 0.25rem; }
+    .row { display: flex; align-items: center; gap: 0.5rem; margin-top: 1rem; }
+    #status { margin-top: 1rem; font-family: monospace; font-size: 12px; white-space: pre-wrap; }
+    button { padding: 0.4rem 0.8rem; }
+
+    /* About */
+    #about { margin-top: 2rem; border-top: 1px solid #ddd; padding-top: 1rem;
+             max-width: 40rem; }
+    #about h2 { font-size: 1rem; margin: 0 0 0.6rem; }
+    #about h3 { font-size: 0.85rem; margin: 1.1rem 0 0.35rem; color: #333; }
+    #about p { margin: 0.4rem 0; }
+    #about .lede { margin-top: 0; }
+    .about-list { margin: 0.4rem 0 0.4rem 1.1rem; padding: 0; }
+    .about-list li { margin: 0.25rem 0; }
+    #about code { font-size: 12px; background: #f2f2f2; padding: 0 0.2rem;
+                  border-radius: 3px; }
+    .about-foot { margin-top: 1.2rem !important; padding-top: 0.7rem;
+                  border-top: 1px solid #eee; font-size: 12px; color: #555; }
+  </style>
+</head>
+<body>
+  <h1>POTA Spot Helper</h1>
+
+  <label for="bridgeUrl">Bridge URL</label>
+  <input type="text" id="bridgeUrl" placeholder="http://127.0.0.1:8730">
+  <div class="hint">
+    Where the local bridge is listening. The bridge turns HTTP into the TCP that
+    rigctld understands.
+  </div>
+
+  <div class="row">
+    <input type="checkbox" id="dryRun">
+    <label for="dryRun" style="margin:0;font-weight:400">
+      Dry run — log the command instead of sending it
+    </label>
+  </div>
+  <div class="hint">
+    On by default. With this on, clicking Tune logs what it <em>would</em> send
+    and nothing moves.
+  </div>
+
+  <div class="hint" style="border-left:3px solid #f9a825;padding-left:0.6rem">
+    <strong>There are two dry runs.</strong> This one stops the extension from
+    sending. The bridge has its own <code>--dry-run</code> flag which stops
+    <em>it</em> writing to rigctld. <strong>Either one on means nothing moves.</strong>
+    The popup shows both.
+  </div>
+
+  <label style="margin-top:1.2rem">FT8 / FT4 spots</label>
+  <div class="row">
+    <select id="digitalModePolicy" style="padding:0.3rem">
+      <option value="set">Tune frequency and set the mode (DATA-USB)</option>
+      <option value="frequency">Tune frequency only, leave the mode alone</option>
+    </select>
+  </div>
+  <div class="hint">
+    A spot is a frequency <em>and</em> a mode, so tuning normally sets both. Choose
+    <strong>frequency only</strong> if another program (WSJT-X, a logger) already
+    owns the rig and shares it over rigctld — two programs both setting the mode
+    will fight. This applies to FT8/FT4 spots only; CW, SSB and the rest always
+    set the mode.
+  </div>
+
+  <div class="row" style="margin-top:1rem">
+    <input type="checkbox" id="redactCallsigns">
+    <label for="redactCallsigns" style="margin:0;font-weight:400">
+      Redact callsigns in the debug log
+    </label>
+  </div>
+  <div class="hint">
+    On by default. A callsign belongs to the activator or spotter, not to us, and
+    the debug log is built to be pasted into a bug report. Frequencies, bands and
+    park references are kept in full — they are what makes a report debuggable.
+  </div>
+
+  <div class="row" style="margin-top:1rem">
+    <button id="save">Save</button>
+    <button id="test">Test bridge</button>
+  </div>
+
+  <div id="status"></div>
+
+  <!-- =====================================================================
+       About
+       ===================================================================== -->
+  <section id="about">
+    <h2>About</h2>
+
+    <p class="lede">
+      POTA Spot Helper adds two buttons to each spot row on the
+      <a href="https://pota.app" target="_blank" rel="noopener">pota.app</a>
+      spots page:
+    </p>
+    <ul class="about-list">
+      <li><strong>Tune</strong> — sets your rig to the spot's frequency <em>and</em> mode.</li>
+      <li><strong>Can't hear this</strong> — a local mark so you stop re-trying a
+        station that is not coming in. Never touches the rig.</li>
+    </ul>
+
+    <h3>Requirements</h3>
+    <ul class="about-list">
+      <li><strong>Hamlib's <code>rigctld</code></strong>, running and reachable on
+        loopback. This is what talks to the rig.</li>
+      <li><strong>The bridge</strong> — a small local program that turns the
+        extension's HTTP request into the raw TCP that <code>rigctld</code> speaks.
+        It is a single file with no runtime to install. Get it from the
+        <a href="#" id="aboutRepo" target="_blank" rel="noopener">project page</a>.</li>
+    </ul>
+
+    <h3>What it does with your data</h3>
+    <p>
+      <strong>Nothing leaves your machine.</strong> There is no telemetry, no
+      analytics, no account, and no remote service. The extension reads spot data
+      from the page you are already looking at and sends a tune command to the
+      bridge on <code>127.0.0.1</code>. That is the whole of it.
+    </p>
+    <p>
+      The debug log is stored locally and <strong>only leaves the machine if you
+      copy it yourself</strong>. Callsigns in it are masked by default — a callsign
+      belongs to the activator or spotter, not to us.
+    </p>
+
+    <h3>The two dry runs</h3>
+    <p>
+      There are two, and they are independent. <strong>Either one on means nothing
+      moves.</strong> This is the most common source of "the button did nothing".
+    </p>
+    <ul class="about-list">
+      <li><strong>Extension dry run</strong> — the checkbox above. Stops the
+        extension sending at all.</li>
+      <li><strong>Bridge dry run</strong> — the <code>-dry-run</code> flag on the
+        bridge. Stops <em>it</em> writing to <code>rigctld</code>.</li>
+    </ul>
+    <p>The popup shows the state of both.</p>
+
+    <h3>Credits</h3>
+    <p>
+      Icon and glyph artwork: RFingAround. Written with
+      <a href="https://github.com/rfingaround/pota-spot-helper" target="_blank" rel="noopener">TK1</a>.
+      Licensed MIT.
+    </p>
+
+    <h3>Not affiliated</h3>
+    <p>
+      POTA Spot Helper is <strong>not affiliated with or endorsed by Parks on the
+      Air, Inc.</strong> It works with the public pota.app website; it is not part
+      of it.
+    </p>
+
+    <p class="about-foot">
+      POTA Spot Helper <span id="aboutVersion">—</span> ·
+      <a href="#" id="aboutSite" target="_blank" rel="noopener">Website</a> ·
+      <a href="#" id="aboutIssues" target="_blank" rel="noopener">Report an issue</a> ·
+      <a href="#" id="aboutLicense" target="_blank" rel="noopener">MIT License</a>
+    </p>
+  </section>
+
+  <script src="about.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Minimal frequency arc -->
+    <path d="M9 31 A23 23 0 0 1 55 31" stroke="#D9DDE2" stroke-width="5.2"/>
+    <!-- Three graduated ticks -->
+    <path d="M15 24l3.2 5.2 M32 10.5v7 M49 24l-3.2 5.2"
+          stroke="#F7F8FA" stroke-width="4.2"/>
+    <!-- Yellow tuning needle -->
+    <path d="M32 48L43.8 22.2" stroke="#FFD21A" stroke-width="5.2"/>
+    <!-- Pivot -->
+    <circle cx="32" cy="48" r="6.2" fill="#AEB4BC" stroke="#F7F8FA" stroke-width="2.4"/>
+    <circle cx="32" cy="48" r="2.2" fill="#101214" stroke="none"/>
+  </g>
+</svg>

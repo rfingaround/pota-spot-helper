@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Logs the bridge writes
+.pota-bridge.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# Build output
+*.zip
+*.crx
+*.pem
+
+# Go build output
+bridge/go/dist/
+pota-bridge
+dist/
+
+# Deploy: site/deploy.sh publishes ONLY the paths in its PUBLIC array.
+# Everything in site/ is committed; not all of it is public.
