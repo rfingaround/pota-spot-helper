@@ -381,10 +381,9 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       <a class="btn primary small" href="https://github.com/rfingaround/pota-spot-helper/releases">Get the extension</a>
     </p>
     <p>
-      Until it is on the Chrome Web Store, install it unpacked:
-      <code>chrome://extensions</code> → turn on <strong>Developer mode</strong> →
-      <strong>Load unpacked</strong> → point it at the <code>extension/</code>
-      folder.
+      Install it unpacked: <code>chrome://extensions</code> → turn on
+      <strong>Developer mode</strong> → <strong>Load unpacked</strong> → point it
+      at the <code>extension/</code> folder.
     </p>
   </div>
 
@@ -438,7 +437,9 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       <pre><code>./pota-bridge</code></pre>
       It prints your rig's power state and identity on startup, and logs every
       request to <code>~/.pota-bridge.log</code>.</li>
-    <li><strong>Load the extension</strong> as above.</li>
+    <li><strong>Load the extension</strong> as above. Note there is no automatic
+      update — re-pull the repo and hit Reload at <code>chrome://extensions</code>
+      when a new version lands.</li>
     <li><strong>Open its settings</strong> and click <strong>Test bridge</strong>.
       It should report your rig — model, Hamlib version, power state.</li>
     <li><strong>Turn off dry run</strong> when you are ready to let it move the

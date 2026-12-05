@@ -31,12 +31,10 @@ const manifestName = () => chrome.runtime.getManifest().name;
 //
 // Why this is the right shape, not a placeholder:
 //
-//   * the extension TRANSMITS NOTHING. That is the whole privacy story, and it
-//     is easy to disclose honestly — see the Chrome Web Store User Data policy,
-//     which requires disclosure even for local-only handling;
+//   * the extension TRANSMITS NOTHING. Nothing to disclose, nothing to leak;
 //   * the user sees exactly what they are about to post, before posting it;
 //   * no tracker to pick, no account, no token, no rate limiting, no moderation
-//     queue, and nothing to maintain at 1000s of users;
+//     queue, and nothing to maintain at any number of users;
 //   * it works for email, an issue tracker, a Slack message or a text file.
 //
 // If a destination is ever wanted, this is the place: build a URL from a

@@ -211,20 +211,31 @@ Two of them are **behavioural hooks, not styling** — `psh-tune` and `psh-mark`
 exist so the click handler can tell which button was pressed and so a spot's mark
 state can be found. They have no CSS rules, deliberately.
 
+## Distribution
+
+**Not published to the Chrome Web Store, by decision.** It is installed unpacked:
+`chrome://extensions` → Developer mode → **Load unpacked**.
+
+That is deliberate, not an oversight, and it means:
+
+- **No store review, no listing, no developer account, no store images.**
+- **No automatic updates.** Updating means re-pulling the repo and hitting
+  Reload at `chrome://extensions`. Worth stating on the site, because people
+  reasonably expect extensions to update themselves.
+
 ## Not done yet
 
 - Only the spots page.
-- Store tile (440x280) and marquee (1400x560) for a Web Store listing.
 - A hand-tuned 16px app icon would be better than the downscaled one.
 - **Release binaries are unsigned.** No CI, no release process yet.
-- The website is written but not deployed.
+- Firefox — the background script differs; the rest is portable.
 
 ## The website
 
 `site/` holds a static page for
-<https://rfingaround.com/pota-spot-helper/>. One HTML file, no build step, with
-**real screenshots** taken against live pota.app with the extension loaded (see
-`site/README.md` for how, and for deploying).
+<https://rfingaround.com/pota-spot-helper/> — **live**. One HTML file, no build
+step, with **real screenshots** taken against live pota.app with the extension
+loaded. See `site/README.md` for how to deploy it.
 
 ## Contributing
 
