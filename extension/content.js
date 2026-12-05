@@ -149,7 +149,20 @@ async function loadRigCapabilities() {
     if (!h) {
       rigSupportedModes = null;
       bridgeLoggingConfigured = null;
-      console.warn("[POTA Spot Helper] no health from the worker:", reply && reply.error);
+      // Say WHY, and make it visible in the debug log too. A silent null here
+      // hides the Log button and looks like the feature was never built — which
+      // is exactly how the mixed-content bug hid for a release.
+      console.warn(
+        "[POTA Spot Helper] no health from the worker — the Log button will be " +
+          "hidden and unsupported modes cannot be detected. Reply was:",
+        reply,
+        "lastError:",
+        chrome.runtime.lastError && chrome.runtime.lastError.message
+      );
+      trace("health.failed", {
+        reply: reply === undefined ? "undefined" : JSON.stringify(reply),
+        lastError: (chrome.runtime.lastError && chrome.runtime.lastError.message) || null
+      });
       applyCapabilityLook();
       return;
     }
@@ -264,7 +277,19 @@ function readSpot(el) {
     // The park name is NOT an ext-* attribute — the site renders it as link
     // text in its own column. Read it from the park link, the only place it
     // exists. Empty is fine; it only goes in the log comment.
-    parkName: (el.querySelector('a[href^="/park/"]')?.textContent || "").trim(),
+    // The park NAME, not the reference. A spot row has two links to /park/: the
+    // first is the reference (class "pota-mono", text "US-6888"), the second is
+    // the name. Taking the first picked up the reference, which then went into
+    // the comment field as well as the SIG_INFO field — "US-1968 US-1968".
+    // Prefer the link that is NOT the mono one, and fall back to the last.
+    parkName: (() => {
+      const links = el.querySelectorAll('a[href^="/park/"]');
+      if (!links.length) return "";
+      for (const a of links) {
+        if (!a.classList.contains("pota-mono")) return (a.textContent || "").trim();
+      }
+      return (links[links.length - 1].textContent || "").trim();
+    })(),
     freqKhz: Number.isFinite(freqKhz) ? freqKhz : null,
     // kHz -> Hz. Parse as float so fractional kHz from the API form works too.
     hz: Number.isFinite(freqKhz) ? Math.round(freqKhz * 1000) : null
@@ -454,7 +479,21 @@ async function onClick(ev) {
       flash(btn, "err", "set your callsign in Settings first");
       return;
     }
-    btn.disabled = true;
+    if (spot.hz === null) {
+      flash(btn, "err", "no frequency on this row");
+      return;
+    }
+
+    // Ask before sending. The spot's facts are shown, the operator's two fields
+    // are editable, and nothing leaves until they submit.
+    const entry = await askForQSO(spot, mapMode(spot.potaMode, spot.hz));
+    if (!entry) {
+      trace("log.cancelled", { callsign: spot.callsign });
+      return; // cancelled
+    }
+
+    setDialogBusy(true);
+    setDialogStatus("sending…");
     try {
       const reply = await chrome.runtime.sendMessage({
         type: "log",
@@ -467,17 +506,27 @@ async function onClick(ev) {
         // logger recognises.
         mode: spot.potaMode,
         ref: spot.ref,
-        parkName: spot.parkName
+        parkName: spot.parkName,
+        rstSent: entry.rstSent,
+        rstRcvd: entry.rstRcvd,
+        comment: entry.comment
       });
+
       if (!reply) {
-        flash(btn, "err", "no reply from the extension");
+        setDialogStatus("no reply from the extension", "err");
+        setDialogBusy(false);
       } else if (reply.ok) {
+        closeLogDialog();
         flash(btn, "ok", `logged ${spot.callsign}`);
       } else {
-        flash(btn, "err", reply.error || `failed (${reply.status || "?"})`);
+        // Keep the dialog open with the operator's text intact — retyping a
+        // comment because the bridge was down would be its own small insult.
+        setDialogStatus(reply.error || `failed (${reply.status || "?"})`, "err");
+        setDialogBusy(false);
       }
-    } finally {
-      btn.disabled = false;
+    } catch (err) {
+      setDialogStatus(String(err), "err");
+      setDialogBusy(false);
     }
     return;
   }

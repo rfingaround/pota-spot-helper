@@ -380,9 +380,24 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
   <h3>Log</h3>
 
   <p>
-    Records the QSO to an external logger — N1MM, Log4OM, or anything that speaks
-    one of their inbound formats.
+    Opens a dialog, then records the QSO to an external logger — N1MM, Log4OM, AC
+    Log, or anything that speaks one of their inbound formats.
   </p>
+
+  <p>
+    <strong>Nothing is sent until you submit.</strong> The dialog shows what will
+    be logged: the spot's own facts — call, park, band, frequency, mode — read-only,
+    because they came from the site; and your RST sent, RST received and a comment,
+    editable. RST defaults to <code>599</code> for CW and <code>59</code> otherwise.
+  </p>
+
+  <figure>
+    <img src="shots/07-log-dialog.png" alt="The Log this QSO dialog, showing the spot's call, park, band, frequency and mode, with editable RST sent, RST received and comment fields.">
+    <figcaption>
+      The dialog, on a live spot. The spot's facts are shown but not editable; RST
+      and comment are yours. Cancel or Escape sends nothing.
+    </figcaption>
+  </figure>
 
   <p>
     <strong>It only appears when it can work.</strong> It needs two things: a

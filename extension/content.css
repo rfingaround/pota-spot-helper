@@ -167,3 +167,109 @@ button.psh-btn.psh-err .psh-chip {
 button.psh-btn.psh-dry .psh-chip {
   background-color: #f9a825;
 }
+
+/* ---------------------------------------------------------------------------
+ * The Log QSO dialog.
+ *
+ * Ours, not the site's: psh- classes and its own styling rather than borrowing
+ * Vuetify's dialog markup. A pota.app update cannot break it, and it cannot be
+ * mistaken for the site's own UI.
+ *
+ * The palette matches the button chips — charcoal, signal yellow — so the dialog
+ * reads as the same thing the button is.
+ * --------------------------------------------------------------------------- */
+.psh-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000; /* above the site's own overlays */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.psh-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  background: #ffffff;
+  color: #1a1a1a;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.psh-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0.9rem;
+  background: #101214; /* the chip colour */
+  color: #f7f8fa;
+  border-radius: 8px 8px 0 0;
+}
+.psh-dialog-title { font-weight: 600; }
+.psh-dialog-x {
+  background: none;
+  border: 0;
+  color: #f7f8fa;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.2rem;
+}
+
+.psh-dialog-body { padding: 0.9rem; }
+
+.psh-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.5rem;
+}
+.psh-summary > div { display: flex; gap: 0.5rem; }
+.psh-summary dt { color: #5a5a5a; min-width: 3.2rem; }
+.psh-summary dd { margin: 0; font-weight: 500; }
+
+.psh-mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+.psh-dialog-note {
+  margin: 0 0 0.9rem;
+  font-size: 0.88em;
+  color: #5a5a5a;
+  border-left: 3px solid #ffd21a;
+  padding-left: 0.6rem;
+}
+
+.psh-field-row { display: flex; gap: 0.7rem; }
+.psh-field { display: block; flex: 1; margin-bottom: 0.7rem; }
+.psh-field > span { display: block; font-size: 0.88em; color: #5a5a5a; margin-bottom: 0.15rem; }
+.psh-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid #c8c8c8;
+  border-radius: 4px;
+  font: inherit;
+}
+.psh-field input:focus { outline: 2px solid #ffd21a; border-color: #ffd21a; }
+
+.psh-dialog-status { min-height: 1.2rem; font-size: 0.88em; }
+.psh-dialog-status.psh-err { color: #c62828; }
+
+.psh-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  border-top: 1px solid #e6e6e6;
+}
+.psh-btn-text, .psh-btn-primary {
+  font: inherit;
+  padding: 0.35rem 0.9rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.psh-btn-text { background: none; border: 1px solid #c8c8c8; }
+.psh-btn-primary { background: #1867c0; border: 1px solid #1867c0; color: #fff; }
+.psh-btn-primary:disabled { opacity: 0.6; cursor: default; }

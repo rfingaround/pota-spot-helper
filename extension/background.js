@@ -80,8 +80,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type !== "tune" && msg.type !== "log") return false;
 
+  // Everything below is async, and a throw inside it used to mean NO reply at
+  // all — which the content script reports as "no reply from the extension",
+  // hiding the actual cause. A listener that can fail silently is a listener
+  // whose bugs take an hour to find, so every path here now ends in a
+  // sendResponse.
   (async () => {
-    const settings = await getSettings();
+    let settings;
+    try {
+      settings = await getSettings();
+    } catch (err) {
+      logEvent("settings.error", { error: String(err) });
+      sendResponse({ ok: false, error: "could not read settings: " + err });
+      return;
+    }
 
     // -----------------------------------------------------------------------
     // QSO logging. The bridge does the actual work — a browser extension cannot
@@ -94,7 +106,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         band: msg.band,
         hz: msg.hz,
         mode: msg.mode,
-        ref: msg.ref
+        ref: msg.ref,
+        park_name: msg.parkName || "",
+        rst_sent: msg.rstSent || "",
+        rst_rcvd: msg.rstRcvd || "",
+        comment: msg.comment || ""
       };
 
       if (settings.dryRun) {
@@ -170,7 +186,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       logEvent("tune.error", { url: settings.bridgeUrl, error: String(err) });
       sendResponse({ ok: false, error: String(err), hint: "is the bridge running?" });
     }
-  })();
+  })().catch((err) => {
+    // A last-resort net. Reaching here means a bug — but it is reported rather
+    // than swallowed. Silence is what made the last one expensive to find: the
+    // content script can only say "no reply from the extension".
+    logEvent("handler.error", { type: msg.type, error: String(err) });
+    try {
+      sendResponse({ ok: false, error: "internal error: " + err });
+    } catch (e) {
+      // channel already closed; nothing useful left to do
+    }
+  });
 
   return true; // keep the channel open for the async response
 });

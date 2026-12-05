@@ -131,9 +131,9 @@ point at `extension/`.
 
 ## QSO logging to an external logger
 
-The **Log** button records a completed QSO to a logger. It is off unless the
-bridge has a log target configured — the button is hidden rather than offered and
-failing.
+The **Log** button opens a dialog, then records the QSO to a logger. It is off
+unless the bridge has a log target configured — the button is hidden rather than
+offered and failing.
 
 ```sh
 ./pota-bridge -log-target n1mm   -log-addr 127.0.0.1:12060
@@ -143,6 +143,24 @@ failing.
 
 Set your callsign in the extension's settings. It is required for logging and for
 nothing else; the Log button stays hidden until it is set.
+
+### The dialog
+
+Clicking Log does not send anything. It opens a dialog showing what will be
+logged:
+
+- **From the spot, read-only:** call, park, band, frequency, mode. These came from
+the site and are sent as-is; letting them be edited would mean logging something
+the spot never said.
+- **Yours, editable:** RST sent, RST received, and a comment. RST defaults to
+  `599` for CW and `59` for everything else.
+
+Nothing leaves until you press **Log it**. Escape or Cancel sends nothing.
+
+**Why a dialog at all:** the first version sent whatever the spot carried, which
+meant every QSO went into a permanent log with RST `59` and no note, and the
+operator never saw what was being recorded. For a contact that goes into a log,
+that is the wrong default.
 
 **There is no single "inbound log" protocol.** Loggers implement different ones,
 and they differ at the transport level, not just in field names:

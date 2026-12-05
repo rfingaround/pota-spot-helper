@@ -7,7 +7,7 @@
   "content_scripts": [
     {
       "matches": ["https://pota.app/*"],
-      "js": ["content.js"],
+      "js": ["logform.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }
