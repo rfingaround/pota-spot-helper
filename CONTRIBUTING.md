@@ -1,6 +1,6 @@
 # Contributing
 
-Small project. Two rules matter more than process.
+Small project. A few rules matter more than process.
 
 ## Before you report a bug
 
@@ -18,25 +18,41 @@ There are two, and they are independent. **Either one on means nothing moves.**
 | Dry run | Where |
 |---|---|
 | Extension | Settings, or the popup checkbox |
-| Bridge | the `--dry-run` flag on `pota-bridge.py` |
+| Bridge | the `-dry-run` flag on the bridge |
 
 The popup shows both. If a click does nothing, check these first — it is the most
-common confusion.
+common confusion by a wide margin.
 
 ## Working on it
 
-There is no build step. The extension is loaded unpacked and the bridge is a
-single stdlib-only Python file.
+There is no build step for the extension. The bridge is a single Go program with
+no dependencies; a Python implementation of the same API is kept alongside it as a
+reference.
 
 ```sh
-# bridge
-./bridge/pota-bridge.py --dry-run
+# the bridge
+cd bridge/go && ./build.sh          # all platforms into dist/
+go run . -dry-run                   # or just run it
 
-# extension: chrome://extensions -> Developer mode -> Load unpacked -> extension/
+# the extension
+# chrome://extensions -> Developer mode -> Load unpacked -> extension/
 ```
 
+**Use the Go bridge.** `bridge/pota-bridge.py` is the reference implementation —
+same endpoints, same JSON, same behaviour. It is kept because it was verified
+line by line against a real rig first and is easier to read when working out what
+the Go version is supposed to do. **If the two ever disagree, Python is what the
+behaviour was derived from** — but the Go one is what ships.
+
 Reload the extension at `chrome://extensions` after changing any `.js` file — a
-content script change does not take effect otherwise.
+content script change does not take effect otherwise, and the symptom looks like
+your fix did nothing.
+
+### House style
+
+Everything the extension adds to pota.app's page is prefixed **`psh-`** — classes,
+state modifiers, the row marker (`data-psh`) and the CSS custom property
+(`--psh-accent`). Short, and it cannot collide with the site's own classes.
 
 ## The pota.app DOM contract
 
@@ -45,16 +61,33 @@ publishes deliberately**: `<html ext-hooks="1">`, spot attributes (`ext-actv`,
 `ext-freq`, …) and empty placeholder elements (`ext-slot="…"`).
 
 **It is a contract, not a coincidence.** If it changes, the extension should say
-so rather than fail quietly — there is a `HOOKS_VERSION` constant for that. Read
-`extension/art-notes/` and the topic notes before changing selectors.
+so rather than fail quietly — there is a `HOOKS_VERSION` constant for that.
 
 Two things that will bite you:
 
 - The hooks are on **three element types**: table `<tr>`, list `<tr>`, and card
   view is a `<div class="v-col">`. Select `[ext-spot]`, never `tr[ext-spot]`.
-- **`RPRT 0` from rigctld is not proof a mode changed.** An unrecognised mode
-  token returns success and the rig silently stays put. The bridge reads back and
-  compares for this reason — do not "simplify" that away.
+  Getting this wrong looks like "the extension does nothing in card view".
+- **The site's classes are not ours to use**, and ours are not theirs. `psh-`
+  exists so the two cannot be confused.
+
+## The bridge: three things not to "simplify"
+
+These look redundant and are not. Each was found the hard way, against a real rig.
+
+1. **A fresh TCP connection per request.** `rigctld` latches power state *per
+   connection*, so a connection opened while the radio was off keeps returning
+   `RPRT -20` after it is switched on. Pooling would poison every later request.
+
+2. **Read-back after every tune.** `RPRT 0` does **not** mean the mode changed —
+   an unrecognised mode token returns success and the rig silently stays put. The
+   bridge reads frequency and mode back and compares, so a mismatch is reported
+   as `asked NOPE, rig reports LSB` rather than as success.
+
+3. **The capability check before sending.** The bridge asks the rig which modes
+   it supports (`M ?`) and refuses an unsupported one *before* transmitting,
+   where the cause is knowable, rather than reporting a read-back mismatch
+   afterwards where only the symptom is.
 
 ## Scope
 

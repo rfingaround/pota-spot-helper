@@ -109,9 +109,14 @@ prints the rig power state on startup and logs every request to
 ./pota-bridge -dry-run               # log commands, never send them
 ```
 
+**To run it automatically at startup**, see `service/` — installers for Linux
+(systemd user unit), Windows (logon task) and macOS (launchd agent). None need
+admin, and start-up order does not matter: the bridge dials a fresh connection
+per request, so it is happy to start before `rigctld`.
+
 Build one with `bridge/go/build.sh`, or take a **release** — each platform's
 archive contains the bridge, its startup installer and the extension in one
-download. Prefer to run it from source? `python3 bridge/pota-bridge.py` is the
+download. Prefer to read it rather than run it? `bridge/pota-bridge.py` is the
 reference implementation — same API, same behaviour, stdlib only.
 
 **2. The extension.** `chrome://extensions` → Developer mode → **Load unpacked** →
@@ -125,7 +130,7 @@ point at `extension/`.
 | Dry run | Set where | Stops |
 |---|---|---|
 | **Extension** | Settings, or the popup checkbox | the extension sending at all |
-| **Bridge** | `--dry-run` flag on `pota-bridge.py` | the bridge writing to rigctld |
+| **Bridge** | the `-dry-run` flag on the bridge | the bridge writing to rigctld |
 
 **Either one on means nothing moves, and they are independent.** The extension's
 is on by default. The popup shows both.

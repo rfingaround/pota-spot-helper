@@ -44,10 +44,10 @@ the About block and the bug-report footer. `release.sh` will not disagree with i
 
 The git tag should match the manifest: `v0.2.0` for manifest `0.2.0`.
 
-**The bridge has its own version** (`BRIDGE_VERSION` in `pota-bridge.py`,
-`buildVersion` in `pota-bridge.go`) and it is **not** the extension's. They are
-different programs with different lifecycles — the bridge can sit at 1.0 for
-years while the extension moves. Both bridges must report the *same* value as
+**The bridge has its own version** (`BRIDGE_VERSION` in `bridge/pota-bridge.py`,
+`buildVersion` in `bridge/go/pota-bridge.go`) and it is **not** the extension's.
+They are different programs with different lifecycles — the bridge can sit at 1.0
+for years while the extension moves. Both bridges must report the *same* value as
 each other, since they are one API.
 
 ## Publishing
