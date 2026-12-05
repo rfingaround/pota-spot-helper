@@ -397,14 +397,39 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
   <p>
     There is <strong>no single "inbound log" protocol</strong> — loggers implement
     different ones, and they differ at the transport level. N1MM takes XML over UDP;
-    Log4OM takes a single ADIF record over UDP. Two adapters ship; adding another is
-    one file.
+    Log4OM takes a single ADIF record over UDP; AC Log takes <code>&lt;CMD&gt;</code>
+    envelopes over TCP. Three adapters ship; adding another is one file.
+  </p>
+
+  <h4>Or let AC Log drive the rig</h4>
+
+  <p>
+    By default the rig is reached through <code>rigctld</code>, which is
+    cross-platform and works with any rig Hamlib supports. It can instead go
+    through AC Log:
+  </p>
+
+  <pre><code>./pota-bridge -rig-control aclog -aclog-addr 127.0.0.1:1100</code></pre>
+
+  <p>
+    <strong>Why you might:</strong> if the rig is tuned through
+    <code>rigctld</code>, AC Log never learns it moved, so its display and bandmap
+    go stale. Tuning through AC Log keeps it in sync.
+  </p>
+
+  <p>
+    <strong>What it costs:</strong> AC Log is Windows-only, so this path gives up
+    Linux and macOS. It also gives up setting the mode, the read-back check, and
+    the mode capability check — AC Log reports its own view of the rig, not the
+    rig's. It is a choice, not a replacement, and the bridge says which path it is
+    on rather than hiding the difference.
   </p>
 
   <div class="note warn">
-    <strong>Not verified against a real logger.</strong> The packets are verified
-    well-formed, and carry what N1MM requires, but nobody involved runs these
-    loggers. Treat "it lands in the log" as untested until you confirm it.
+    <strong>Not verified against a real logger.</strong> The packets and commands
+    are verified well-formed — including against a stand-in AC Log — but nobody
+    involved runs these loggers. Treat "it lands in the log" as untested until you
+    confirm it.
   </div>
 
   <h3>Can't hear this</h3>

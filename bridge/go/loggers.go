@@ -115,6 +115,8 @@ type logAdapter interface {
 	Name() string
 	// Describe is a one-line summary for /health and the startup banner.
 	Describe() string
+	// DefaultAddr is used when -log-addr is omitted. Empty means it is required.
+	DefaultAddr() string
 	// Send transmits one QSO. addr is host:port.
 	Send(addr string, q QSO) error
 }
@@ -126,6 +128,7 @@ func registerAdapter(a logAdapter) { adapters[a.Name()] = a }
 func init() {
 	registerAdapter(n1mmAdapter{})
 	registerAdapter(log4omAdapter{})
+	registerAdapter(aclogAdapter{})
 }
 
 // adapterNames lists the registered targets, for error messages.
@@ -170,6 +173,9 @@ func sendUDP(addr string, payload []byte) error {
 type n1mmAdapter struct{}
 
 func (n1mmAdapter) Name() string { return "n1mm" }
+
+// DefaultAddr is N1MM's documented default broadcast port.
+func (n1mmAdapter) DefaultAddr() string { return "127.0.0.1:12060" }
 func (n1mmAdapter) Describe() string {
 	return "N1MM-format UDP XML <contactinfo> (port 12060)"
 }
@@ -276,6 +282,10 @@ func n1mmComment(q QSO) string {
 type log4omAdapter struct{}
 
 func (log4omAdapter) Name() string { return "log4om" }
+
+// DefaultAddr is empty: Log4OM's inbound port is operator-set, with no agreed
+// default. Guessing one would silently send packets nowhere.
+func (log4omAdapter) DefaultAddr() string { return "" }
 func (log4omAdapter) Describe() string {
 	return "Log4OM UDP inbound, ADIF_MESSAGE (operator-set port)"
 }
@@ -335,7 +345,16 @@ func sendQSO(target, addr string, q QSO) error {
 		return fmt.Errorf("unknown log target %q (have: %s)", target, adapterNames())
 	}
 	if addr == "" {
-		return fmt.Errorf("log target %q needs an address (-log-addr)", target)
+		addr = a.DefaultAddr()
+	}
+	if addr == "" {
+		return fmt.Errorf(
+			"log target %q has no default port — set -log-addr host:port", target)
+	}
+	// The AC Log adapter also serves rig control, and both need the same
+	// address, so it is recorded rather than passed around.
+	if target == "aclog" && cfg.aclogAddr == "" {
+		cfg.aclogAddr = addr
 	}
 	if q.MyCall == "" {
 		return fmt.Errorf("mycall is required — set your callsign in the extension's settings")

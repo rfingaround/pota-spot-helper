@@ -138,6 +138,7 @@ failing.
 ```sh
 ./pota-bridge -log-target n1mm   -log-addr 127.0.0.1:12060
 ./pota-bridge -log-target log4om -log-addr 127.0.0.1:2239
+./pota-bridge -log-target aclog  -log-addr 127.0.0.1:1100
 ```
 
 Set your callsign in the extension's settings. It is required for logging and for
@@ -150,27 +151,65 @@ and they differ at the transport level, not just in field names:
 |---|---|---|
 | `n1mm` | UDP, default 12060 | XML `<contactinfo>` |
 | `log4om` | UDP, operator-set port | a single ADIF record (`ADIF_MESSAGE`) |
+| `aclog` | TCP, default 1100 | `<CMD>…</CMD>` envelopes, N3FJP control API |
 
-N1MM's format is the closest thing to a standard — `not1mm` implements it, and
-several other loggers understand it. Adding another means implementing
-`logAdapter` in `bridge/go/loggers.go` and registering it; nothing else changes.
+Adding another means implementing `logAdapter` in `bridge/go/loggers.go` and
+registering it; nothing else changes.
 
-**Two things the adapters do differently, both deliberate:**
+**Three things the adapters do differently, all deliberate:**
 
 - **The mode.** N1MM's canonical phone mode is `SSB`; ADIF 3.x deprecated `SSB` in
   favour of `USB`/`LSB`. So the same QSO goes out as `SSB` to N1MM and `LSB` to
   Log4OM. Collapsing them logs the wrong mode, quietly.
 - **The POTA reference.** N1MM has no field for it, so it goes in the comment as
   `US-6888 Park Name`, which is the convention several loggers parse. ADIF has
-  `SIG=POTA` and `SIG_INFO=US-6888`, which is the right place.
+  `SIG=POTA` and `SIG_INFO=US-6888`. AC Log has no field either, so it also goes in
+  the comment.
+- **AC Log needs a flow, not a record.** N3FJP's API drives its user interface:
+  set the call, `CALLTAB` for the dupe check, fill the fields, then `ENTER` to
+  commit. Sending a record in one message does nothing.
 
 ### Not verified against a real logger
 
 Built against the documented and reverse-engineered formats, and verified with a
-UDP listener: the packets are well-formed and carry the right fields, including
-the 32-hex `ID` N1MM requires. **Nobody involved runs one of these loggers, so
-"it lands in the log" is untested.** Treat it as such until someone with the
-actual program confirms it.
+UDP listener and a stand-in AC Log: the packets and commands are well-formed and
+carry the right fields, including the 32-hex `ID` N1MM requires. **Nobody involved
+runs one of these loggers, so "it lands in the log" is untested.** Treat it as
+such until someone with the actual program confirms it.
+
+## Choosing how the rig is reached
+
+By default the bridge drives the rig through `rigctld`, which is cross-platform
+and works with any rig Hamlib supports. It can instead go through **AC Log**:
+
+```sh
+./pota-bridge -rig-control aclog -aclog-addr 127.0.0.1:1100
+```
+
+**Why you might want that:** if the rig is tuned through `rigctld`, AC Log never
+learns it moved, so its display and bandmap go stale. Tuning through AC Log keeps
+it in sync.
+
+**What it costs — this is not a like-for-like swap:**
+
+| | `rigctld` (default) | `aclog` |
+|---|---|---|
+| Platforms | Linux, macOS, Windows | **Windows only** — AC Log is |
+| Rigs | anything Hamlib drives | only what AC Log drives |
+| Mode set | yes | **no** — band and mode follow the frequency on the rig side |
+| Read-back verification | yes | **no** — AC Log reports its own view, not the rig's |
+| Mode capability check | yes (`M ?`) | **no** — no equivalent exists |
+| Needs AC Log running | no | **yes** |
+
+Two consequences worth stating plainly, because the bridge reports them rather
+than hiding them:
+
+- **`/tune` sets the frequency only.** N3FJP's `set_band` and `set_mode` are
+  unavailable while its rig interface is on, and `change_freq` requires it on.
+  There is no setting where all three work.
+- **The response says `no read-back verification is possible on this path`.**
+  The bridge cannot tell whether the rig moved. That check is the thing that
+  catches a silently-ignored command, and on this path it is gone.
 
 ## Two dry runs — read this before wondering why nothing moved
 
@@ -230,14 +269,15 @@ are filing. Callsigns are masked by default.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/health` | bridge up, rigctld reachable, rig power, Hamlib/rig info, supported modes, logging config |
+| GET | `/health` | bridge up, rigctld reachable, rig power, Hamlib/rig info, supported modes, logging config, rig-control path |
 | GET | `/get` | current frequency and mode |
 | POST | `/tune` | `{"hz": 7177000, "mode": "LSB"}` → `F` then `M` |
 | POST | `/log` | `{"callsign": "AF8E", "mycall": "N0NRD", "hz": 7042500, "band": "40M", "mode": "CW", "ref": "US-1968"}` |
 
 `mode` may be omitted from `/tune`: only the frequency is set and the mode is
 left alone. `/log` is refused with a clear message when no log target is
-configured, rather than failing silently.
+configured, rather than failing silently. With `-rig-control aclog`, `/tune` sets
+the frequency only and the response says the mode was not set.
 
 ## Four things that will bite you
 

@@ -16,14 +16,28 @@ and a log target on the bridge:
 ./pota-bridge -log-target log4om -log-addr 127.0.0.1:2239
 ```
 
+Three targets ship: **N1MM** (XML over UDP), **Log4OM** (an ADIF record over UDP)
+and **N3FJP AC Log** (its `<CMD>` control API over TCP).
+
 Two things worth knowing:
 
 - **There is no single "inbound log" protocol.** Loggers differ at the transport
-  level, not just in field names. N1MM takes XML over UDP; Log4OM takes a single
-  ADIF record over UDP. Both ship.
-- **Not verified against a real logger.** The packets are verified well-formed and
-  carry what N1MM requires, but nobody involved runs these loggers. Treat "it
-  lands in the log" as untested until you confirm it — and tell us if it does not.
+  level, not just in field names.
+- **Not verified against a real logger.** The packets and commands are verified
+  well-formed — including against a stand-in AC Log — but nobody involved runs
+  these loggers. Treat "it lands in the log" as untested until you confirm it —
+  and tell us if it does not.
+
+## Optional: let AC Log drive the rig
+
+```sh
+./pota-bridge -rig-control aclog -aclog-addr 127.0.0.1:1100
+```
+
+Tuning through AC Log keeps its display and bandmap in sync, which `rigctld` does
+not. It costs Linux and macOS (AC Log is Windows-only), and gives up setting the
+mode, the read-back check and the mode capability check. **It is a choice, not a
+replacement** — `rigctld` remains the default.
 
 ## Fixed
 

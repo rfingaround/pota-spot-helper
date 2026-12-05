@@ -84,6 +84,11 @@ type config struct {
 	// the extension hides the button.
 	logTarget string
 	logAddr   string
+
+	// N3FJP AC Log. Used by the aclog log adapter, and — if rigControl is
+	// "aclog" — as the path to the rig instead of rigctld.
+	aclogAddr  string
+	rigControl string
 }
 
 var (
@@ -439,6 +444,36 @@ func parseInt64(s string) (int64, error) {
 func doTune(hz int64, mode string) tuneResult {
 	res := tuneResult{}
 
+	// AC Log drives the rig through its own rig interface. It can set the
+	// frequency and nothing else — band and mode follow on the rig side, and its
+	// set_band/set_mode are unavailable while that interface is on. See aclog.go.
+	if cfg.rigControl == "aclog" {
+		if cfg.dryRun {
+			res.OK = true
+			res.DryRun = true
+			res.Steps = []step{{
+				Command: fmt.Sprintf("CHANGEFREQ %d (via AC Log)", hz),
+				Result:  "dry run — not sent",
+			}}
+			return res
+		}
+		res.Steps = []step{{
+			Command: fmt.Sprintf("CHANGEFREQ %d (via AC Log)", hz),
+		}}
+		if err := aclogSetFreq(hz); err != nil {
+			res.Error = err.Error()
+			return res
+		}
+		res.Steps[0].Result = "sent"
+		res.OK = true
+		// NO read-back. ACLog would report what its own rig interface believes,
+		// not what the rig says — a different thing wearing the same name. Say so
+		// instead of reporting a verification that did not happen.
+		res.Note = "mode is not set through AC Log; no read-back verification is " +
+			"possible on this path"
+		return res
+	}
+
 	if cfg.dryRun {
 		res.OK = true
 		res.DryRun = true
@@ -583,6 +618,12 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 			"target":     cfg.logTarget,
 			"address":    cfg.logAddr,
 			"available":  adapterNames(),
+		},
+		// How the rig is reached. "aclog" means no read-back verification is
+		// possible, and the extension says so rather than hiding it.
+		"rig_control": map[string]any{
+			"via":        cfg.rigControl,
+			"verifiable": cfg.rigControl != "aclog",
 		},
 	}
 	writeJSON(w, http.StatusOK, payload)
@@ -749,6 +790,12 @@ func main() {
 	logTarget := flag.String("log-target", "", "log QSOs to an external logger: "+adapterNames())
 	logAddr := flag.String("log-addr", "", "logger address as host:port (n1mm default: 127.0.0.1:12060)")
 
+	// Rig control can go through rigctld (default, cross-platform) or through
+	// AC Log's own rig interface. See aclog.go for why that is a choice and not
+	// a replacement.
+	rigControl := flag.String("rig-control", "rigctld", "how to reach the rig: rigctld or aclog")
+	aclogAddr := flag.String("aclog-addr", "", "AC Log TCP API address, host:port (default 127.0.0.1:1100)")
+
 	flag.Parse()
 
 	if *logPath == "" {
@@ -757,16 +804,27 @@ func main() {
 		}
 	}
 	cfg = config{
-		httpAddr:  *httpAddr,
-		rigctld:   *rigctld,
-		dryRun:    *dryRun,
-		logPath:   *logPath,
-		logTarget: strings.ToLower(strings.TrimSpace(*logTarget)),
-		logAddr:   strings.TrimSpace(*logAddr),
+		httpAddr:   *httpAddr,
+		rigctld:    *rigctld,
+		dryRun:     *dryRun,
+		logPath:    *logPath,
+		logTarget:  strings.ToLower(strings.TrimSpace(*logTarget)),
+		logAddr:    strings.TrimSpace(*logAddr),
+		rigControl: strings.ToLower(strings.TrimSpace(*rigControl)),
+		aclogAddr:  strings.TrimSpace(*aclogAddr),
 	}
 
 	fmt.Printf("pota-bridge listening on http://%s\n", cfg.httpAddr)
-	fmt.Printf("  rigctld at %s\n", cfg.rigctld)
+	if cfg.rigControl == "aclog" {
+		addr := cfg.aclogAddr
+		if addr == "" {
+			addr = aclogAdapter{}.DefaultAddr()
+		}
+		fmt.Printf("  rig control: through AC Log at %s\n", addr)
+		fmt.Printf("    (no read-back verification — see the README)\n")
+	} else {
+		fmt.Printf("  rigctld at %s\n", cfg.rigctld)
+	}
 	if cfg.dryRun {
 		fmt.Printf("  dry run: ON — nothing will move\n")
 	} else {
