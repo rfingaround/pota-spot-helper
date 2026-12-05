@@ -36,7 +36,7 @@ Needs only a Go toolchain. Any platform can build all of them:
 ```sh
 ./pota-bridge                        # 127.0.0.1:8730 -> 127.0.0.1:4532
 ./pota-bridge -dry-run               # log commands, never write to the rig
-./pota-bridge -rigctld 10.1.1.9:4532
+./pota-bridge -rigctld 192.0.2.10:4532   # rigctld on another box (example address)
 ./pota-bridge -log -                  # no log file
 ```
 
