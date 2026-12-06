@@ -745,11 +745,10 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       extension is not a secret — anyone can unzip the file.</li>
     <li><strong>One click moves the radio.</strong> There is no confirmation
       prompt. That is the point, but it does mean a misclick is a misclick.</li>
-    <li><strong>CW XIT is untested on a real rig.</strong> The commands are
-      checked against Hamlib's FTDX-10 backend and Yaesu's CAT manual, and the
-      logic is exercised against a stand-in rigctld — but the radio was off when
-      it was written, so it has not been sent to one. Treat the offset as
-      unverified until a CW tune says otherwise.</li>
+    <li><strong>CW XIT is verified on an FTDX-10, but not on the air.</strong> The
+      commands were run against the real radio — it accepts them and holds the
+      state — but no QSO has been made with XIT engaged, so the signal itself is
+      unconfirmed. And it is one rig: other models may differ.</li>
     <li><strong>The binaries are unsigned.</strong> See above.</li>
   </ul>
 

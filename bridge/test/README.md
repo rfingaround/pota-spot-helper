@@ -106,8 +106,20 @@ implementation would get wrong, and it is why the frequency-only tests exist.
 **What it does not prove:** that the FTDX-10 accepts any of it. `fakectl.py`
 answers the way Hamlib 4.7's FTDX-10 backend is written to (`Z` → `RC;` `RU;`/`RD;`,
 `U XIT` → `XT1;`/`XT0;`), which is documentation read carefully, not a radio
-answering. **A tune to a CW spot with the radio on is the only thing that closes
-that gap**, and it is not something a script can do for you.
+answering.
+
+**That gap is now closed for the FTDX-10** — see the "Verified on the FTDX-10"
+section of the README. The real rig was driven on 2026-12-06: the offset applies,
+clears, and reads back. What the fake is still for:
+
+- **Regression.** The real rig is one machine with one radio attached. These
+  checks run anywhere, in a second, on every change.
+- **The paths a real rig will not show you on demand.** An out-of-range offset, a
+  rig that cannot be read back, the AC Log route — all awkward or impossible to
+  stage on hardware.
+- **A different rig's behaviour.** Every claim here is about an FTDX-10. `fakectl.py`
+  can be told to answer differently, which is the only way to test what happens
+  when some other radio disagrees with what we expect.
 
 **A note on why the fake exists at all:** the same reason `receiver.py` does. The
 real thing was not available when the code was written — the radio was off — and

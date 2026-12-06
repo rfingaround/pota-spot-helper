@@ -581,11 +581,15 @@ func parseInt64(s string) (int64, error) {
 // untouched, so the request says nothing about whether this is a CW contact — but
 // the read-back does.
 //
-// Two separate writes, because on this rig the offset and the on/off flag are two
-// separate things:
+// THE ORDER OF THE COMMANDS IS LOAD-BEARING, and it was verified on the rig
+// rather than assumed:
 //
-//	Z <hz>     the offset itself, signed. `Z 0` clears the offset.
-//	U XIT 1    activate it. `U XIT 0` deactivates it, offset untouched.
+//	F <hz>    a frequency change RESETS the clarifier offset to zero on the
+//	          FTDX-10. Verified 2026-12-06: set `Z 250`, then `F 14065000`, and the
+//	          rig reports `z 0`. So `Z` must come AFTER `F` or it is discarded.
+//	M <mode> 0
+//	Z <hz>    the offset itself, signed. `Z 0` clears it.
+//	U XIT 1   activate it. `U XIT 0` deactivates it and leaves the offset alone.
 //
 // Setting an offset does NOT enable XIT on its own — Hamlib says so for set_xit,
 // and the FTDX-10 needs the TX clarifier flag set separately (`XT1;` in CAT
@@ -603,8 +607,16 @@ func doXIT(rigMode string) (string, []step) {
 	}
 
 	if !isCWMode(rigMode) {
-		// Any other mode: XIT off. The offset is deliberately left alone, so going
-		// back to a CW spot restores the same offset without retyping it.
+		// Any other mode: XIT off.
+		//
+		// NOTE: this does NOT preserve the offset, despite what an earlier version
+		// of this function claimed. `U XIT 0` does leave the offset alone — verified
+		// on the FTDX-10 — but the `F` earlier in the tune resets the clarifier to
+		// zero, so the offset is already gone by the time this runs. The claim was
+		// true of a command sequence that never happens.
+		//
+		// Not a defect: the next CW tune sets the offset again from the bridge's own
+		// config. But it must not be described as a feature.
 		if cfg.dryRun {
 			return "off (not CW)", []step{{Command: "U XIT 0", Result: "dry run — not sent"}}
 		}

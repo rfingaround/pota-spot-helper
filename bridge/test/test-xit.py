@@ -164,8 +164,14 @@ def main():
     check("XIT reported off", r["xit"] == "off (not CW)", repr(r["xit"]))
     check("no Z sent", not any(s["command"].startswith("Z ") for s in r["steps"]))
     check("U XIT 0 sent", any(s["command"] == "U XIT 0" for s in r["steps"]))
-    check("offset left alone at 250", rig_state()["xit_offset"] == 250)
     check("rig XIT off", rig_state()["xit_on"] == 0)
+    # NOT "the offset is preserved". An earlier version of this test asserted the
+    # offset stayed at 250 across a non-CW tune, because `U XIT 0` does leave the
+    # offset alone. It does — but the `F` in the tune resets it first, verified on
+    # the real rig. Asserting the wrong thing here would have hidden the difference
+    # between what the docs claimed and what the radio does.
+    check("offset reset by the frequency change", rig_state()["xit_offset"] == 0,
+          str(rig_state()))
 
     print("=== 3. frequency-only tune, rig already CW ===")
     set_state("CW", 14060000, offset=250, on=1)
@@ -279,6 +285,20 @@ def main():
     check("and says why in the page", "no settings page" in root_body().lower())
     check("/api/config explains rather than 404s JSON",
           "text/html" in content_type("/api/config"), content_type("/api/config"))
+
+    print("=== 11. the command ORDER is load-bearing ===")
+    # Found on the real rig: `F <hz>` resets the clarifier offset to zero, so `Z`
+    # has to come AFTER `F` or it is silently discarded. A test that only checked
+    # "Z was sent" would pass with the wrong order, so check the ORDER.
+    stop()
+    start(cw_xit=250)
+    set_state("USB", 7074000)
+    r = tune(14060000, "CW")
+    cmds = [s["command"] for s in r["steps"]]
+    check("Z sent after F", cmds.index("Z 250") > cmds.index("F 14060000"), str(cmds))
+    check("U XIT after Z", cmds.index("U XIT 1") > cmds.index("Z 250"), str(cmds))
+    check("offset survived to the rig", rig_state()["xit_offset"] == 250, str(rig_state()))
+    check("and XIT is on", rig_state()["xit_on"] == 1)
 
     print()
     return finish()
