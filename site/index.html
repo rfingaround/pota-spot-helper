@@ -249,7 +249,7 @@
         one sets your radio to the spot, one logs the contact, one marks it as
         not heard.
       </p>
-      <p class="free">Free · Open source (MIT) · Nothing leaves your machine</p>
+      <p class="free">Free · Open source (MIT) · Sends nothing, unless you re-spot</p>
       <div class="cta">
         <a class="btn primary" href="#download">Download</a>
         <a class="btn ghost" href="https://github.com/rfingaround/pota-spot-helper">Source on GitHub</a>
@@ -263,14 +263,14 @@
   <h2>What it looks like</h2>
 
   <p>
-    Two extra buttons appear at the end of every spot row. Nothing else about the
+    Three extra buttons appear at the end of every spot row. Nothing else about the
     page changes.
   </p>
 
   <figure class="detail">
-    <img src="shots/02-buttons-detail.png" alt="Close-up of the two injected buttons: a dial with a yellow needle, and a speaker with a yellow slash.">
+    <img src="shots/02-buttons-detail.png" alt="Close-up of the three injected buttons: a dial with a yellow needle, a pencil, and a speaker with a yellow slash.">
     <figcaption>
-      <strong>Tune</strong> (dial with yellow needle) and
+      <strong>Tune</strong> (dial), <strong>Log</strong> (pencil) and
       <strong>can't hear this</strong> (speaker with a slash). The dashed ring
       around the dial means dry run is on — nothing will move.
     </figcaption>
@@ -682,14 +682,15 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
     <code>rigctld</code> already does the Hamlib work.
   </p>
 
-  <h2>Nothing leaves your machine</h2>
+  <h2>Nothing leaves your machine — with one exception</h2>
 
   <p>Worth being explicit about, because it is unusual:</p>
 
   <ul>
     <li><strong>No telemetry.</strong> No analytics, no crash reporting, no usage
       pings.</li>
-    <li><strong>No account.</strong> Nothing to sign into or sign up for.</li>
+    <li><strong>No account.</strong> Nothing to sign into or sign up for. The
+      extension has no server of its own.</li>
     <li><strong>No remote service.</strong> The extension talks to the bridge on
       <code>127.0.0.1</code>, and to pota.app — the page you already have open.
       That is the whole list.</li>
@@ -698,6 +699,16 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       Callsigns in it are masked by default — a callsign belongs to the activator
       or spotter, not to us.</li>
   </ul>
+
+  <div class="note warn">
+    <strong>The one exception: Re-spot.</strong>
+    Pressing <em>Re-spot</em> in the log dialog posts a spot to
+    <code>api.pota.app</code> as you, using your existing pota.app session. That is
+    a <strong>public post under your callsign</strong>, visible to everyone using
+    pota.app. It is why the button only appears when you are signed in, why it
+    shows you the exact comment before sending, and why it says
+    <code>[via RF-PSH]</code> on the end.
+  </div>
 
   <div class="note ok">
     <strong>Reporting a bug</strong>
