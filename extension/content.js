@@ -545,6 +545,13 @@ async function onClick(ev) {
       });
 
       if (choice.action === "log") {
+          // Remember what the operator changed, so the next dialog opens with
+          // it. TX power and RST carry over between QSOs; the call, park and
+          // frequency come from the spot and must NOT be remembered. Saved
+          // before the send, so a failed log still keeps the typing — they had
+          // to enter it once either way.
+          await rememberOperatorFields(f);
+
         const reply = await chrome.runtime.sendMessage({
           type: "log",
           callsign: f.callsign,
@@ -724,6 +731,29 @@ async function onClick(ev) {
     return new Promise((resolve) => dialogEl.rearm(resolve));
   }
 
+/**
+ * Remember the fields the operator typed, for the next dialog.
+ *
+ * Only these three. The call, park, band, frequency and mode come from the SPOT,
+ * so remembering them would be wrong — the next spot is a different one, and
+ * carrying the previous call over would be a silent error in a permanent log.
+ *
+ * Written to sync storage, so it follows the operator to another machine: power
+ * and RST are habits, not machine facts (unlike the mark, which is local).
+ */
+async function rememberOperatorFields(f) {
+  try {
+    await chrome.storage.sync.set({
+      txPower: f.txPower || "",
+      lastRstSent: f.rstSent || "",
+      lastRstRcvd: f.rstRcvd || ""
+    });
+  } catch (err) {
+    // Never let bookkeeping break a log.
+    console.warn("[POTA Spot Helper] could not remember field values:", err);
+  }
+}
+
 function flash(btn, kind, text) {
   const label = `${kind === "ok" ? "✓" : kind === "dry" ? "·" : "✗"} ${text}`;
   btn.setAttribute("title", "POTA Spot Helper — " + label);
@@ -831,6 +861,10 @@ async function loadSettings() {
       myGridsquare: "",
       myLocation: "",
       txPower: "",
+        // The last RST values used, so the next dialog opens with them. A new
+        // operator starts at the mode default; one who works CW at 599 keeps 599.
+        lastRstSent: "",
+        lastRstRcvd: "",
       // The re-spot comment template. Empty means the built-in default,
       // which Settings shows so the parameters are discoverable.
       respotTemplate: "",

@@ -79,11 +79,18 @@ function askForQSO(spot, opts) {
     wrap.setAttribute("aria-modal", "true");
     wrap.setAttribute("aria-label", "Log this QSO");
 
-    const rst = defaultRST(spot.potaMode);
+    // RST: the operator's last values if they have used them, otherwise the mode
+    // default. Remembered values win, because an operator who logs 599 in CW is
+    // stating a habit, not accepting a guess — and retyping it every QSO is the
+    // thing this avoids.
+    const rstDefault = defaultRST(spot.potaMode);
+    const s0 = opts.settings || {};
+    const rstSent = s0.lastRstSent || rstDefault;
+    const rstRcvd = s0.lastRstRcvd || rstDefault;
     // The operator's usual power, from Settings. Pre-filled so it is not retyped
     // every QSO, and editable because it is not always the same — a QRP
     // activation and a 100 W one are the same station.
-    const txPower = (opts.settings && opts.settings.txPower) || "";
+    const txPower = s0.txPower || "";
 
     // Every field is an input. The spot's values are the starting point, not a
     // fixed record.
@@ -119,8 +126,8 @@ function askForQSO(spot, opts) {
             ${field("band", "Band", spot.band, { max: 10 })}
             ${field("freq", "Freq (kHz)", spot.freqKhz === null ? "" : spot.freqKhz, { max: 12 })}
             ${field("mode", "Mode", spot.potaMode, { max: 12 })}
-            ${field("rst-sent", "RST sent", rst, { max: 6 })}
-            ${field("rst-rcvd", "RST received", rst, { max: 6 })}
+            ${field("rst-sent", "RST sent", rstSent, { max: 6 })}
+            ${field("rst-rcvd", "RST received", rstRcvd, { max: 6 })}
             ${field("tx-power", "TX power (W)", txPower, { max: 10 })}
           </div>
           ${field("comment", "Comment", "", { wide: true })}
