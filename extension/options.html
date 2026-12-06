@@ -56,6 +56,75 @@
     The popup shows both.
   </div>
 
+  <label for="myCall" style="margin-top:1.2rem">Your callsign</label>
+  <input type="text" id="myCall" placeholder="N0CALL" autocomplete="off" spellcheck="false">
+  <div class="hint">
+    The bridge's own settings — which logger, the rig path, dry run — live on a
+    page the bridge serves, not here. <strong>Bridge settings&hellip;</strong> above
+    opens it. Those are machine settings; this page is what the extension owns.
+  </div>
+
+  <div class="hint">
+    Required for <strong>QSO logging</strong> and nothing else. A logger will not
+    accept a record without a station callsign, so the Log button stays hidden
+    until this is set. The tune buttons do not need it.
+  </div>
+
+  <h3 style="margin-top:1.5rem">Re-spotting</h3>
+
+  <div class="hint" style="border-left:3px solid #f9a825;padding-left:0.6rem">
+    The <strong>Re-spot</strong> button appears in the Log dialog only when you are
+    signed in to pota.app, because it posts publicly as you. It appends
+    <code>[via RF-PSH]</code> to the comment — fixed, so a re-spot can always be
+    told apart from one typed by hand.
+  </div>
+
+  <div class="row" style="margin-top:0.8rem">
+    <label for="myGridsquare" style="margin:0;font-weight:400;flex:1">
+      Your grid square
+      <input type="text" id="myGridsquare" placeholder="FN20" autocomplete="off"
+             spellcheck="false" style="width:100%;box-sizing:border-box">
+    </label>
+    <label for="myLocation" style="margin:0;font-weight:400;flex:1">
+      Your location
+      <input type="text" id="myLocation" placeholder="NJ" autocomplete="off"
+             spellcheck="false" style="width:100%;box-sizing:border-box">
+    </label>
+  </div>
+
+  <label for="respotTemplate" style="margin-top:1rem">Re-spot comment template</label>
+  <input type="text" id="respotTemplate" autocomplete="off" spellcheck="false"
+         placeholder="{RST_SENT} from {MY_GRIDSQUARE} ({MY_LOCATION}) {IFCOMMENT - {COMMENT}}">
+  <div class="hint">
+    Leave empty to use the default shown above. Parameters:
+    <code>{RST_SENT}</code> <code>{RST_RCVD}</code> <code>{CALL}</code>
+    <code>{PARK}</code> <code>{BAND}</code> <code>{MODE}</code>
+    <code>{FREQ}</code> <code>{COMMENT}</code>
+    <code>{MY_CALLSIGN}</code> <code>{MY_GRIDSQUARE}</code> <code>{MY_LOCATION}</code>.
+    <br>
+    <code>{IFCOMMENT …}</code> disappears entirely when <code>{COMMENT}</code> is
+    empty, so the default leaves no trailing dash on QSOs with no note. An unknown
+    parameter is left as typed rather than blanked, so a typo is visible.
+  </div>
+
+  <div class="hint" style="border-left:3px solid #2e7d32;padding-left:0.6rem">
+    <strong>Preview:</strong>
+    <span id="respotPreview" style="font-family:ui-monospace,Menlo,Consolas,monospace"></span>
+  </div>
+
+  <div class="row" style="margin-top:1rem">
+    <input type="checkbox" id="loggingEnabled">
+    <label for="loggingEnabled" style="margin:0;font-weight:400">
+      Show the Log button on spots
+    </label>
+  </div>
+  <div class="hint">
+    Records a QSO to an external logger. The button appears whenever this is
+    ticked; if the bridge has no logger configured, the dialog says so instead of
+    failing silently. Set the logger on the bridge's own settings page
+    (<strong>Bridge settings&hellip;</strong> above).
+  </div>
+
   <label style="margin-top:1.2rem">FT8 / FT4 spots</label>
   <div class="row">
     <select id="digitalModePolicy" style="padding:0.3rem">
@@ -86,6 +155,7 @@
   <div class="row" style="margin-top:1rem">
     <button id="save">Save</button>
     <button id="test">Test bridge</button>
+    <a href="#" id="bridgecfg" style="margin-left:.4rem">Bridge settings&hellip;</a>
   </div>
 
   <div id="status"></div>
@@ -97,12 +167,16 @@
     <h2>About</h2>
 
     <p class="lede">
-      POTA Spot Helper adds two buttons to each spot row on the
+      POTA Spot Helper adds three buttons to each spot row on the
       <a href="https://pota.app" target="_blank" rel="noopener">pota.app</a>
       spots page:
     </p>
     <ul class="about-list">
       <li><strong>Tune</strong> — sets your rig to the spot's frequency <em>and</em> mode.</li>
+      <li><strong>Log</strong> — records the QSO to an external logger. Opens a
+        dialog first, so you see and can correct what will be logged before it
+        is. When you are signed in to pota.app it can also <strong>re-spot</strong>
+        the activator, with a comment built from the template above.</li>
       <li><strong>Can't hear this</strong> — a local mark so you stop re-trying a
         station that is not coming in. Never touches the rig.</li>
     </ul>
@@ -119,10 +193,15 @@
 
     <h3>What it does with your data</h3>
     <p>
-      <strong>Nothing leaves your machine.</strong> There is no telemetry, no
-      analytics, no account, and no remote service. The extension reads spot data
-      from the page you are already looking at and sends a tune command to the
-      bridge on <code>127.0.0.1</code>. That is the whole of it.
+      <strong>The extension sends nothing anywhere, except when you re-spot.</strong>
+      There is no telemetry, no analytics and no account. It reads spot data from
+      the page you are already looking at and sends tune and log commands to the
+      bridge on <code>127.0.0.1</code>.
+      <br><br>
+      <strong>The one exception is Re-spot.</strong> Pressing it posts a spot to
+      <code>api.pota.app</code> as you, using your existing pota.app session. That
+      is a public post under your callsign, and it is why the button only appears
+      when you are signed in. Nothing else leaves the machine.
     </p>
     <p>
       The debug log is stored locally and <strong>only leaves the machine if you
@@ -165,6 +244,7 @@
     </p>
   </section>
 
+  <script src="respot.js"></script>
   <script src="about.js"></script>
   <script src="options.js"></script>
 </body>

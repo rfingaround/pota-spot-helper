@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
   "name": "POTA Spot Helper",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "homepage_url": "https://rfingaround.com/pota-spot-helper/",
   "description": "Tune the rig to a POTA spot: sets frequency and mode via rigctld.",
   "content_scripts": [
     {
       "matches": ["https://pota.app/*"],
-      "js": ["content.js"],
+      "js": ["respot.js", "logform.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }
@@ -20,7 +20,7 @@
   "permissions": ["storage", "clipboardWrite"],
   "web_accessible_resources": [
     {
-      "resources": ["icons/glyph-tune.svg", "icons/glyph-mark.svg"],
+      "resources": ["icons/glyph-tune.svg", "icons/glyph-mark.svg", "icons/glyph-log.svg"],
       "matches": ["https://pota.app/*"]
     }
   ],

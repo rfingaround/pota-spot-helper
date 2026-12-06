@@ -11,9 +11,11 @@ pota.app spot row ──► extension ──HTTP──► bridge ──TCP──
 
 ## What it does
 
-Two buttons on each spot row on pota.app's spots page:
+Three buttons on each spot row on pota.app's spots page:
 
 - **Tune** — sets the rig to the spot's frequency **and** mode.
+- **Log** — records the QSO to an external logger. Hidden unless the bridge has a
+  log target configured; see *QSO logging* below.
 - **Can't hear this** — a local, visual-only mark. Dims the row and strikes the
   callsign so you can skip it. Never touches the rig, never leaves the machine.
 
@@ -70,8 +72,8 @@ chrome ──► 127.0.0.1:8730 bridge ──► 127.0.0.1:4532 rigctld ──�
 ```
 extension/            the Chrome extension (MV3, load unpacked)
   manifest.json
-  content.js          reads [ext-spot], injects the two buttons
-  content.css         the charcoal chip and the mark styling
+  content.js          reads [ext-spot], injects the three buttons
+  content.css         the charcoal chip, the mark styling, the log chip
   background.js       holds the bridge URL, does the fetch, debug log
   options.html/.js    settings + About
   about.js            the project's URLs, in one place
@@ -79,6 +81,8 @@ extension/            the Chrome extension (MV3, load unpacked)
   icons/              app icon set + the two button glyphs
 bridge/
   go/                 the shipped bridge: static binary, cross-compiles
+    pota-bridge.go    HTTP server, rigctld client
+    loggers.go        QSO-log adapters (n1mm, log4om)
   pota-bridge.py      the reference implementation (same API)
 service/              run the bridge at startup (systemd / schtasks / launchd)
 site/                 the website (static, no build step)
@@ -125,7 +129,107 @@ point at `extension/`.
 **3. Settings.** Default bridge URL `http://127.0.0.1:8730` — correct as-is.
 **Test bridge** should return the rig's power state.
 
-### Two dry runs — read this before wondering why nothing moved
+## QSO logging to an external logger
+
+The **Log** button opens a dialog, then records the QSO to a logger. It is off
+unless the bridge has a log target configured — the button is hidden rather than
+offered and failing.
+
+```sh
+./pota-bridge -log-target n1mm   -log-addr 127.0.0.1:12060
+./pota-bridge -log-target log4om -log-addr 127.0.0.1:2239
+./pota-bridge -log-target aclog  -log-addr 127.0.0.1:1100
+```
+
+Set your callsign in the extension's settings. It is required for logging and for
+nothing else; the Log button stays hidden until it is set.
+
+### The dialog
+
+Clicking Log does not send anything. It opens a dialog showing what will be
+logged:
+
+- **From the spot, read-only:** call, park, band, frequency, mode. These came from
+the site and are sent as-is; letting them be edited would mean logging something
+the spot never said.
+- **Yours, editable:** RST sent, RST received, and a comment. RST defaults to
+  `599` for CW and `59` for everything else.
+
+Nothing leaves until you press **Log it**. Escape or Cancel sends nothing.
+
+**Why a dialog at all:** the first version sent whatever the spot carried, which
+meant every QSO went into a permanent log with RST `59` and no note, and the
+operator never saw what was being recorded. For a contact that goes into a log,
+that is the wrong default.
+
+**There is no single "inbound log" protocol.** Loggers implement different ones,
+and they differ at the transport level, not just in field names:
+
+| Target | Transport | Format |
+|---|---|---|
+| `n1mm` | UDP, default 12060 | XML `<contactinfo>` |
+| `log4om` | UDP, operator-set port | a single ADIF record (`ADIF_MESSAGE`) |
+| `aclog` | TCP, default 1100 | `<CMD>…</CMD>` envelopes, N3FJP control API |
+
+Adding another means implementing `logAdapter` in `bridge/go/loggers.go` and
+registering it; nothing else changes.
+
+**Three things the adapters do differently, all deliberate:**
+
+- **The mode.** N1MM's canonical phone mode is `SSB`; ADIF 3.x deprecated `SSB` in
+  favour of `USB`/`LSB`. So the same QSO goes out as `SSB` to N1MM and `LSB` to
+  Log4OM. Collapsing them logs the wrong mode, quietly.
+- **The POTA reference.** N1MM has no field for it, so it goes in the comment as
+  `US-6888 Park Name`, which is the convention several loggers parse. ADIF has
+  `SIG=POTA` and `SIG_INFO=US-6888`. AC Log has no field either, so it also goes in
+  the comment.
+- **AC Log needs a flow, not a record.** N3FJP's API drives its user interface:
+  set the call, `CALLTAB` for the dupe check, fill the fields, then `ENTER` to
+  commit. Sending a record in one message does nothing.
+
+### Not verified against a real logger
+
+Built against the documented and reverse-engineered formats, and verified with a
+UDP listener and a stand-in AC Log: the packets and commands are well-formed and
+carry the right fields, including the 32-hex `ID` N1MM requires. **Nobody involved
+runs one of these loggers, so "it lands in the log" is untested.** Treat it as
+such until someone with the actual program confirms it.
+
+## Choosing how the rig is reached
+
+By default the bridge drives the rig through `rigctld`, which is cross-platform
+and works with any rig Hamlib supports. It can instead go through **AC Log**:
+
+```sh
+./pota-bridge -rig-control aclog -aclog-addr 127.0.0.1:1100
+```
+
+**Why you might want that:** if the rig is tuned through `rigctld`, AC Log never
+learns it moved, so its display and bandmap go stale. Tuning through AC Log keeps
+it in sync.
+
+**What it costs — this is not a like-for-like swap:**
+
+| | `rigctld` (default) | `aclog` |
+|---|---|---|
+| Platforms | Linux, macOS, Windows | **Windows only** — AC Log is |
+| Rigs | anything Hamlib drives | only what AC Log drives |
+| Mode set | yes | **no** — band and mode follow the frequency on the rig side |
+| Read-back verification | yes | **no** — AC Log reports its own view, not the rig's |
+| Mode capability check | yes (`M ?`) | **no** — no equivalent exists |
+| Needs AC Log running | no | **yes** |
+
+Two consequences worth stating plainly, because the bridge reports them rather
+than hiding them:
+
+- **`/tune` sets the frequency only.** N3FJP's `set_band` and `set_mode` are
+  unavailable while its rig interface is on, and `change_freq` requires it on.
+  There is no setting where all three work.
+- **The response says `no read-back verification is possible on this path`.**
+  The bridge cannot tell whether the rig moved. That check is the thing that
+  catches a silently-ignored command, and on this path it is gone.
+
+## Two dry runs — read this before wondering why nothing moved
 
 | Dry run | Set where | Stops |
 |---|---|---|
@@ -183,11 +287,15 @@ are filing. Callsigns are masked by default.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/health` | bridge up, rigctld reachable, rig power, Hamlib/rig info |
+| GET | `/health` | bridge up, rigctld reachable, rig power, Hamlib/rig info, supported modes, logging config, rig-control path |
 | GET | `/get` | current frequency and mode |
 | POST | `/tune` | `{"hz": 7177000, "mode": "LSB"}` → `F` then `M` |
+| POST | `/log` | `{"callsign": "AF8E", "mycall": "N0NRD", "hz": 7042500, "band": "40M", "mode": "CW", "ref": "US-1968"}` |
 
-`mode` may be omitted: only the frequency is set and the mode is left alone.
+`mode` may be omitted from `/tune`: only the frequency is set and the mode is
+left alone. `/log` is refused with a clear message when no log target is
+configured, rather than failing silently. With `-rig-control aclog`, `/tune` sets
+the frequency only and the response says the mode was not set.
 
 ## Four things that will bite you
 

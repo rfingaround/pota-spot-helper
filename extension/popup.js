@@ -9,7 +9,13 @@
  * Either one being on means nothing moves. The readout below shows both.
  */
 
-const DEFAULTS = { bridgeUrl: "http://127.0.0.1:8730", dryRun: true, enabled: true };
+const DEFAULTS = {
+  bridgeUrl: "http://127.0.0.1:8730",
+  dryRun: true,
+  enabled: true,
+  myCall: "",
+  loggingEnabled: true
+};
 const DEBUG_CAP = 50;
 
 // ---------------------------------------------------------------------------
@@ -78,6 +84,13 @@ async function render() {
       `bridge dry run: ${h.dry_run ? "ON" : "off"}` +
         (h.dry_run ? "  ← will NOT move the rig" : "")
     );
+    const lg = h.logging || {};
+    lines.push(
+      `QSO logging: ${lg.configured ? `${lg.target} → ${lg.address}` : "not configured"}`
+    );
+    if (!lg.configured && lg.available) {
+      lines.push(`  (bridge supports: ${lg.available})`);
+    }
   } catch (err) {
     lines.push(`bridge: UNREACHABLE`);
     lines.push(`  is pota-bridge.py running?`);
@@ -87,6 +100,7 @@ async function render() {
     `extension dry run: ${s.dryRun ? "ON" : "off"}` +
       (s.dryRun ? "  ← will NOT send" : "")
   );
+  lines.push(`my callsign: ${s.myCall || "(unset — Log button hidden)"}`);
 
   $("state").textContent = lines.join("\n");
 }
@@ -173,10 +187,14 @@ async function gatherEnv() {
     env.rigManufacturer = rig.manufacturer ?? null;
     env.rigBackend = rig.backend_version ?? null;
     env.rigPort = rig.port_type ?? null;
-    // Also surface the two settings that change behaviour, so a report explains
+    // Also surface the settings that change behaviour, so a report explains
     // itself without a follow-up question.
     env.redactCallsigns = s.redactCallsigns !== false;
     env.digitalModePolicy = s.digitalModePolicy || "set";
+    env.myCallSet = !!s.myCall;
+    env.loggingEnabled = s.loggingEnabled !== false;
+    env.loggingConfigured = !!(h.logging && h.logging.configured);
+    env.loggingTarget = (h.logging && h.logging.target) || null;
   } catch (err) {
     env.bridgeError = String(err);
   }
@@ -199,7 +217,11 @@ function envBlock(e) {
     ["rig backend", e.rigBackend],
     ["rig port", e.rigPort],
     ["callsigns redacted", e.redactCallsigns],
-    ["FT8/FT4 policy", e.digitalModePolicy]
+    ["FT8/FT4 policy", e.digitalModePolicy],
+    ["my callsign set", e.myCallSet],
+    ["logging enabled", e.loggingEnabled],
+    ["logging configured", e.loggingConfigured],
+    ["log target", e.loggingTarget]
   ];
   return rows
     .map(([k, v]) => `- **${k}:** ${v === null || v === undefined ? "_(not available)_" : v}`)

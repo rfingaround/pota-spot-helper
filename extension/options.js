@@ -2,7 +2,12 @@ const DEFAULTS = {
   bridgeUrl: "http://127.0.0.1:8730",
   dryRun: true,
   redactCallsigns: true,
-  digitalModePolicy: "set"
+  digitalModePolicy: "set",
+  myCall: "",
+  myGridsquare: "",
+  myLocation: "",
+  respotTemplate: "",
+  loggingEnabled: true
 };
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +19,44 @@ async function load() {
   $("dryRun").checked = !!s.dryRun;
   $("redactCallsigns").checked = s.redactCallsigns !== false;
   $("digitalModePolicy").value = s.digitalModePolicy || "set";
+  $("myCall").value = s.myCall || "";
+  $("myGridsquare").value = s.myGridsquare || "";
+  $("myLocation").value = s.myLocation || "";
+  $("respotTemplate").value = s.respotTemplate || "";
+  updateRespotPreview();
+  $("loggingEnabled").checked = s.loggingEnabled !== false;
+}
+
+/**
+ * Show what the template produces, using the current field values.
+ *
+ * Uses the same expandTemplate the dialog uses — a preview that reimplements the
+ * expansion is a preview that can disagree with the real thing.
+ */
+function updateRespotPreview() {
+  const el = $("respotPreview");
+  if (!el) return;
+  const sample = {
+    rstSent: "59",
+    rstRcvd: "59",
+    callsign: "N0CALL",
+    ref: "US-0001",
+    band: "20M",
+    mode: "SSB",
+    freqKhz: 14250,
+    comment: $("previewComment") ? $("previewComment").value.trim() : ""
+  };
+  el.textContent = buildRespotComment(sample, {
+    myCall: $("myCall").value.trim().toUpperCase() || "MYCALL",
+    myGridsquare: $("myGridsquare").value.trim().toUpperCase() || "FN20",
+    myLocation: $("myLocation").value.trim() || "NJ",
+    respotTemplate: $("respotTemplate").value.trim()
+  });
+}
+
+for (const id of ["myCall", "myGridsquare", "myLocation", "respotTemplate"]) {
+  const el = $(id);
+  if (el) el.addEventListener("input", updateRespotPreview);
 }
 
 async function save() {
@@ -21,14 +64,42 @@ async function save() {
   const dryRun = $("dryRun").checked;
   const redactCallsigns = $("redactCallsigns").checked;
   const digitalModePolicy = $("digitalModePolicy").value;
+  // Uppercase: callsigns are case-insensitive and a logger stores whatever it is
+  // given, so normalise here rather than in every adapter.
+  const myCall = $("myCall").value.trim().toUpperCase();
+  const myGridsquare = $("myGridsquare").value.trim().toUpperCase();
+  const myLocation = $("myLocation").value.trim();
+  const respotTemplate = $("respotTemplate").value.trim();
+  const loggingEnabled = $("loggingEnabled").checked;
   await chrome.storage.sync.set({
     bridgeUrl,
     dryRun,
     redactCallsigns,
-    digitalModePolicy
+    digitalModePolicy,
+    myCall,
+    myGridsquare,
+    myLocation,
+    respotTemplate,
+    loggingEnabled
   });
-  status(`saved: ${bridgeUrl}  dryRun=${dryRun}  redact=${redactCallsigns}  ft8=${digitalModePolicy}`);
+  status(
+    `saved: ${bridgeUrl}  dryRun=${dryRun}  redact=${redactCallsigns}  ` +
+      `ft8=${digitalModePolicy}  myCall=${myCall || "(unset)"}  log=${loggingEnabled}`
+  );
 }
+
+/**
+ * Open the bridge's settings page.
+ *
+ * It is served BY the bridge, so the URL is the bridge URL — no path to guess and
+ * nothing to keep in step. Opens in a new tab: this page may have unsaved edits,
+ * and navigating away would lose them.
+ */
+$("bridgecfg").addEventListener("click", (ev) => {
+  ev.preventDefault();
+  const url = $("bridgeUrl").value.trim() || DEFAULTS.bridgeUrl;
+  window.open(url, "_blank", "noopener");
+});
 
 async function test() {
   const url = ($("bridgeUrl").value.trim() || DEFAULTS.bridgeUrl) + "/health";

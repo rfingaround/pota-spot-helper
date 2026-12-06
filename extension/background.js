@@ -11,7 +11,9 @@
 
 const DEFAULTS = {
   bridgeUrl: "http://127.0.0.1:8730",
-  dryRun: true
+  dryRun: true,
+  myCall: "",
+  loggingEnabled: true
 };
 
 // ---------------------------------------------------------------------------
@@ -52,16 +54,99 @@ async function getSettings() {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return false;
 
-  // A log line from the content script. Fire and forget.
-  if (msg.type === "log") {
+  // A debug log line from the content script. Fire and forget.
+  // Note: type is "trace" — "log" is the QSO-logging message below.
+  if (msg.type === "trace") {
     logEvent(msg.kind, msg.detail);
     return false;
   }
 
-  if (msg.type !== "tune") return false;
+  // A capabilities query from the content script. It CANNOT fetch /health
+  // itself: pota.app is HTTPS and the bridge is HTTP, so a content-script fetch
+  // is blocked as mixed content. Same reason /tune and /log go through here.
+  if (msg.type === "health") {
+    (async () => {
+      const settings = await getSettings();
+      try {
+        const res = await fetch(settings.bridgeUrl + "/health");
+        const h = await res.json();
+        sendResponse({ ok: true, health: h });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
 
+  if (msg.type !== "tune" && msg.type !== "log") return false;
+
+  // Everything below is async, and a throw inside it used to mean NO reply at
+  // all — which the content script reports as "no reply from the extension",
+  // hiding the actual cause. A listener that can fail silently is a listener
+  // whose bugs take an hour to find, so every path here now ends in a
+  // sendResponse.
   (async () => {
-    const settings = await getSettings();
+    let settings;
+    try {
+      settings = await getSettings();
+    } catch (err) {
+      logEvent("settings.error", { error: String(err) });
+      sendResponse({ ok: false, error: "could not read settings: " + err });
+      return;
+    }
+
+    // -----------------------------------------------------------------------
+    // QSO logging. The bridge does the actual work — a browser extension cannot
+    // send UDP, which several loggers need.
+    // -----------------------------------------------------------------------
+    if (msg.type === "log") {
+      const payload = {
+        callsign: msg.callsign,
+        mycall: settings.myCall || "",
+        band: msg.band,
+        hz: msg.hz,
+        mode: msg.mode,
+        ref: msg.ref,
+        park_name: msg.parkName || "",
+        rst_sent: msg.rstSent || "",
+        rst_rcvd: msg.rstRcvd || "",
+        comment: msg.comment || ""
+      };
+
+      if (settings.dryRun) {
+        logEvent("log.dryrun", payload);
+        console.log("[POTA Spot Helper] DRY RUN — would log:", payload);
+        sendResponse({ ok: true, dryRun: true, sent: payload });
+        return;
+      }
+
+      if (!payload.mycall) {
+        logEvent("log.error", { error: "no callsign set" });
+        sendResponse({ ok: false, error: "set your callsign in Settings first" });
+        return;
+      }
+
+      logEvent("log.request", { url: settings.bridgeUrl, ...payload });
+      try {
+        const res = await fetch(settings.bridgeUrl + "/log", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const body = await res.json().catch(() => ({}));
+        logEvent("log.response", {
+          status: res.status,
+          ok: body.ok,
+          target: body.target,
+          error: body.error
+        });
+        sendResponse({ ok: res.ok && body.ok !== false, status: res.status, ...body });
+      } catch (err) {
+        logEvent("log.error", { url: settings.bridgeUrl, error: String(err) });
+        sendResponse({ ok: false, error: String(err), hint: "is the bridge running?" });
+      }
+      return;
+    }
     const payload = {
       hz: msg.hz,
       mode: msg.mode,
@@ -101,7 +186,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       logEvent("tune.error", { url: settings.bridgeUrl, error: String(err) });
       sendResponse({ ok: false, error: String(err), hint: "is the bridge running?" });
     }
-  })();
+  })().catch((err) => {
+    // A last-resort net. Reaching here means a bug — but it is reported rather
+    // than swallowed. Silence is what made the last one expensive to find: the
+    // content script can only say "no reply from the extension".
+    logEvent("handler.error", { type: msg.type, error: String(err) });
+    try {
+      sendResponse({ ok: false, error: "internal error: " + err });
+    } catch (e) {
+      // channel already closed; nothing useful left to do
+    }
+  });
 
   return true; // keep the channel open for the async response
 });

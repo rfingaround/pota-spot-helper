@@ -51,6 +51,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -79,6 +80,20 @@ type config struct {
 	rigctld  string
 	dryRun   bool
 	logPath  string
+
+	// QSO logging to an external logger. Empty target means logging is off and
+	// the extension hides the button.
+	logTarget string
+	logAddr   string
+
+	// N3FJP AC Log. Used by the aclog log adapter, and — if rigControl is
+	// "aclog" — as the path to the rig instead of rigctld.
+	aclogAddr  string
+	rigControl string
+
+	// Where the settings file lives. The file is the source of truth; flags
+	// override it. See configfile.go.
+	configPath string
 }
 
 var (
@@ -434,6 +449,36 @@ func parseInt64(s string) (int64, error) {
 func doTune(hz int64, mode string) tuneResult {
 	res := tuneResult{}
 
+	// AC Log drives the rig through its own rig interface. It can set the
+	// frequency and nothing else — band and mode follow on the rig side, and its
+	// set_band/set_mode are unavailable while that interface is on. See aclog.go.
+	if cfg.rigControl == "aclog" {
+		if cfg.dryRun {
+			res.OK = true
+			res.DryRun = true
+			res.Steps = []step{{
+				Command: fmt.Sprintf("CHANGEFREQ %d (via AC Log)", hz),
+				Result:  "dry run — not sent",
+			}}
+			return res
+		}
+		res.Steps = []step{{
+			Command: fmt.Sprintf("CHANGEFREQ %d (via AC Log)", hz),
+		}}
+		if err := aclogSetFreq(hz); err != nil {
+			res.Error = err.Error()
+			return res
+		}
+		res.Steps[0].Result = "sent"
+		res.OK = true
+		// NO read-back. ACLog would report what its own rig interface believes,
+		// not what the rig says — a different thing wearing the same name. Say so
+		// instead of reporting a verification that did not happen.
+		res.Note = "mode is not set through AC Log; no read-back verification is " +
+			"possible on this path"
+		return res
+	}
+
 	if cfg.dryRun {
 		res.OK = true
 		res.DryRun = true
@@ -571,6 +616,20 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 		// out a Tune button for a mode this rig cannot do, instead of sending a
 		// command that would silently do nothing.
 		"supported_modes": modes,
+		// Whether QSO logging is configured, so the extension can hide the
+		// button rather than offering something that will fail.
+		"logging": map[string]any{
+			"configured": cfg.logTarget != "",
+			"target":     cfg.logTarget,
+			"address":    cfg.logAddr,
+			"available":  adapterNames(),
+		},
+		// How the rig is reached. "aclog" means no read-back verification is
+		// possible, and the extension says so rather than hiding it.
+		"rig_control": map[string]any{
+			"via":        cfg.rigControl,
+			"verifiable": cfg.rigControl != "aclog",
+		},
 	}
 	writeJSON(w, http.StatusOK, payload)
 }
@@ -646,23 +705,203 @@ func orQuestion(s string) string {
 }
 
 // ---------------------------------------------------------------------------
+// QSO logging
+// ---------------------------------------------------------------------------
+
+type logRequest struct {
+	Callsign string `json:"callsign"`
+	MyCall   string `json:"mycall"`
+	Operator string `json:"operator"`
+	Band     string `json:"band"`
+	FreqHz   int64  `json:"hz"`
+	Mode     string `json:"mode"`
+	RSTSent  string `json:"rst_sent"`
+	RSTRcvd  string `json:"rst_rcvd"`
+	ParkRef  string `json:"ref"`
+	ParkName string `json:"park_name"`
+	Comment  string `json:"comment"`
+}
+
+func handleLog(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodOptions {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	if cfg.logTarget == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"ok": false,
+			"error": "QSO logging is not configured — start the bridge with " +
+				"-log-target and -log-addr (targets: " + adapterNames() + ")",
+			"configured": false,
+		})
+		return
+	}
+
+	var req logRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "bad JSON: " + err.Error()})
+		return
+	}
+
+	q := QSO{
+		Callsign: strings.TrimSpace(req.Callsign),
+		MyCall:   strings.TrimSpace(req.MyCall),
+		Operator: strings.TrimSpace(req.Operator),
+		Band:     req.Band,
+		FreqHz:   req.FreqHz,
+		Mode:     req.Mode,
+		RSTSent:  req.RSTSent,
+		RSTRcvd:  req.RSTRcvd,
+		ParkRef:  req.ParkRef,
+		ParkName: req.ParkName,
+		Comment:  req.Comment,
+		When:     time.Now(),
+	}
+
+	say("LOG %s %s %s %s -> %s", q.Callsign, q.Band, q.Mode, q.ParkRef, cfg.logTarget)
+
+	if err := sendQSO(cfg.logTarget, cfg.logAddr, q); err != nil {
+		say("  LOG FAILED: %v", err)
+		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	say("  LOG sent to %s at %s", cfg.logTarget, cfg.logAddr)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"target":   cfg.logTarget,
+		"address":  cfg.logAddr,
+		"callsign": q.Callsign,
+		"band":     q.Band,
+		"mode":     adifMode(q.Mode),
+	})
+}
+
+// ---------------------------------------------------------------------------
 
 func main() {
 	httpAddr := flag.String("addr", defaultHTTPAddr, "HTTP listen address")
 	rigctld := flag.String("rigctld", defaultRigctld, "rigctld host:port")
 	dryRun := flag.Bool("dry-run", false, "log commands, never write to the rig")
 	logPath := flag.String("log", "", "log file (default: ~/.pota-bridge.log; '-' for none)")
+
+	// QSO logging to an external logger. Both must be set for it to be enabled;
+	// leaving -log-target empty turns the feature off and the extension hides
+	// its button rather than offering something that will fail.
+	logTarget := flag.String("log-target", "", "log QSOs to an external logger: "+adapterNames())
+	logAddr := flag.String("log-addr", "", "logger address as host:port (n1mm default: 127.0.0.1:12060)")
+
+	// Rig control can go through rigctld (default, cross-platform) or through
+	// AC Log's own rig interface. See aclog.go for why that is a choice and not
+	// a replacement.
+	rigControl := flag.String("rig-control", "rigctld", "how to reach the rig: rigctld or aclog")
+	aclogAddr := flag.String("aclog-addr", "", "AC Log TCP API address, host:port (default 127.0.0.1:1100)")
+	configPath := flag.String("config", "", "settings file (default: the per-OS config directory)")
+
 	flag.Parse()
+
+	// Which flags were actually SET, as opposed to merely having a default. Only
+	// these override the file — and the UI reports them, so a setting cannot
+	// appear editable while being silently ignored.
+	given := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
 
 	if *logPath == "" {
 		if home, err := os.UserHomeDir(); err == nil {
 			*logPath = filepath.Join(home, ".pota-bridge.log")
 		}
 	}
-	cfg = config{httpAddr: *httpAddr, rigctld: *rigctld, dryRun: *dryRun, logPath: *logPath}
+	cfgPath := *configPath
+	if cfgPath == "" {
+		cfgPath = defaultConfigPath()
+	}
+
+	fileCfg, err := loadConfig(cfgPath)
+	if err != nil {
+		// A broken config is fatal rather than ignored: starting with defaults
+		// would silently discard whatever the operator set.
+		log.Fatalf("config: %v", err)
+	}
+
+	// Defaults, then the file, then any flag that was actually given.
+	cfg = config{
+		httpAddr:   defaultHTTPAddr,
+		rigctld:    defaultRigctld,
+		logTarget:  "",
+		logAddr:    "",
+		rigControl: "rigctld",
+		aclogAddr:  "",
+		logPath:    *logPath,
+		configPath: cfgPath,
+	}
+	applyConfig(fileCfg)
+
+	if given["addr"] {
+		cfg.httpAddr = *httpAddr
+		overrideValues["http_addr"] = *httpAddr
+		noteOverride("http_addr", "-addr")
+	}
+	if given["rigctld"] {
+		cfg.rigctld = *rigctld
+		overrideValues["rigctld"] = *rigctld
+		noteOverride("rigctld", "-rigctld")
+	}
+	if given["rig-control"] {
+		cfg.rigControl = strings.ToLower(strings.TrimSpace(*rigControl))
+		overrideValues["rig_control"] = cfg.rigControl
+		noteOverride("rig_control", "-rig-control")
+	}
+	if given["aclog-addr"] {
+		cfg.aclogAddr = strings.TrimSpace(*aclogAddr)
+		overrideValues["aclog_addr"] = cfg.aclogAddr
+		noteOverride("aclog_addr", "-aclog-addr")
+	}
+	if given["log-target"] {
+		cfg.logTarget = strings.ToLower(strings.TrimSpace(*logTarget))
+		overrideValues["log_target"] = cfg.logTarget
+		noteOverride("log_target", "-log-target")
+	}
+	if given["log-addr"] {
+		cfg.logAddr = strings.TrimSpace(*logAddr)
+		overrideValues["log_addr"] = cfg.logAddr
+		noteOverride("log_addr", "-log-addr")
+	}
+	if given["log"] {
+		cfg.logPath = *logPath
+		overrideValues["log_path"] = *logPath
+		noteOverride("log_path", "-log")
+	}
+	if given["dry-run"] {
+		cfg.dryRun = *dryRun
+		overrideValues["dry_run"] = map[bool]string{true: "true", false: "false"}[*dryRun]
+		noteOverride("dry_run", "-dry-run")
+	}
 
 	fmt.Printf("pota-bridge listening on http://%s\n", cfg.httpAddr)
-	fmt.Printf("  rigctld at %s\n", cfg.rigctld)
+	fmt.Printf("  settings: %s\n", cfg.configPath)
+	if len(overrides) > 0 {
+		names := make([]string, 0, len(overrides))
+		for f, why := range overrides {
+			names = append(names, f+" ("+why+")")
+		}
+		sort.Strings(names)
+		fmt.Printf("  overridden by flags: %s\n", strings.Join(names, ", "))
+	}
+	fmt.Printf("  settings page: http://%s/\n", cfg.httpAddr)
+	if cfg.rigControl == "aclog" {
+		addr := cfg.aclogAddr
+		if addr == "" {
+			addr = aclogAdapter{}.DefaultAddr()
+		}
+		fmt.Printf("  rig control: through AC Log at %s\n", addr)
+		fmt.Printf("    (no read-back verification — see the README)\n")
+	} else {
+		fmt.Printf("  rigctld at %s\n", cfg.rigctld)
+	}
 	if cfg.dryRun {
 		fmt.Printf("  dry run: ON — nothing will move\n")
 	} else {
@@ -672,15 +911,63 @@ func main() {
 		setupLog(cfg.logPath)
 		fmt.Printf("  logging to %s\n", cfg.logPath)
 	}
+	if cfg.logTarget != "" {
+		a, ok := adapters[cfg.logTarget]
+		if !ok {
+			log.Fatalf("unknown -log-target %q (have: %s)", cfg.logTarget, adapterNames())
+		}
+		if cfg.logAddr == "" {
+			log.Fatalf("-log-target %s needs -log-addr host:port", cfg.logTarget)
+		}
+		fmt.Printf("  QSO logging: %s\n", a.Describe())
+		fmt.Printf("    to %s\n", cfg.logAddr)
+	} else {
+		fmt.Printf("  QSO logging: off\n")
+	}
 	if _, label := powerState(); label != "" {
 		fmt.Printf("  rig power: %s\n", label)
 	}
 	fmt.Println()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/health", handleHealth)
-	mux.HandleFunc("/get", handleGet)
-	mux.HandleFunc("/tune", handleTune)
+	// Every request goes through the Host check — see hostAllowed in
+	// configfile.go. Without it, a page on a domain pointing at 127.0.0.1 would
+	// be same-origin with the bridge as far as the browser is concerned, and
+	// could read and rewrite this machine's settings.
+	guarded := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if !hostAllowed(r.Host) {
+				http.Error(w, "bad Host header", http.StatusForbidden)
+				return
+			}
+			h(w, r)
+		}
+	}
+
+	mux.HandleFunc("/health", guarded(handleHealth))
+	mux.HandleFunc("/get", guarded(handleGet))
+	mux.HandleFunc("/tune", guarded(handleTune))
+	mux.HandleFunc("/log", guarded(handleLog))
+
+	// The settings page and its API. Served by the bridge, so same-origin with
+	// it: no CORS, no token, and no other origin can reach it.
+	mux.HandleFunc("/api/config", guarded(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			handleConfigGet(w, r)
+		case http.MethodPost:
+			handleConfigPost(w, r)
+		default:
+			http.Error(w, "GET or POST", http.StatusMethodNotAllowed)
+		}
+	}))
+	mux.HandleFunc("/", guarded(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		handleConfigPage(w, r)
+	}))
 
 	srv := &http.Server{
 		Addr:              cfg.httpAddr,

@@ -172,6 +172,7 @@
   }
   .chip img { width: 20px; height: 20px; display: block; }
   .chip.on { background: #c62828; }
+  .chip.log { background: #14532d; }
   .chip.dry { outline: 1px dashed #7a5cff; outline-offset: 1px; }
   .demo-row { display: flex; gap: 8px; align-items: center; }
 
@@ -244,10 +245,11 @@
     <div>
       <h1>POTA Spot Helper</h1>
       <p class="tag">
-        Click a spot, tune the rig. Two buttons on the pota.app spots page —
-        one sets your radio to the spot, one marks it as not heard.
+        Click a spot, tune the rig. Three buttons on the pota.app spots page —
+        one sets your radio to the spot, one logs the contact, one marks it as
+        not heard.
       </p>
-      <p class="free">Free · Open source (MIT) · Nothing leaves your machine</p>
+      <p class="free">Free · Open source (MIT) · Sends nothing, unless you re-spot</p>
       <div class="cta">
         <a class="btn primary" href="#download">Download</a>
         <a class="btn ghost" href="https://github.com/rfingaround/pota-spot-helper">Source on GitHub</a>
@@ -261,14 +263,14 @@
   <h2>What it looks like</h2>
 
   <p>
-    Two extra buttons appear at the end of every spot row. Nothing else about the
+    Three extra buttons appear at the end of every spot row. Nothing else about the
     page changes.
   </p>
 
   <figure class="detail">
-    <img src="shots/02-buttons-detail.png" alt="Close-up of the two injected buttons: a dial with a yellow needle, and a speaker with a yellow slash.">
+    <img src="shots/02-buttons-detail.png" alt="Close-up of the three injected buttons: a dial with a yellow needle, a pencil, and a speaker with a yellow slash.">
     <figcaption>
-      <strong>Tune</strong> (dial with yellow needle) and
+      <strong>Tune</strong> (dial), <strong>Log</strong> (pencil) and
       <strong>can't hear this</strong> (speaker with a slash). The dashed ring
       around the dial means dry run is on — nothing will move.
     </figcaption>
@@ -333,6 +335,7 @@
           <td>
             <span class="demo-row">
               <span class="chip"><img src="glyph-tune.svg" alt="Tune"></span>
+              <span class="chip log"><img src="glyph-log.svg" alt="Log this QSO"></span>
               <span class="chip on"><img src="glyph-mark.svg" alt="Marked as can't hear"></span>
             </span>
           </td>
@@ -374,6 +377,65 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
     mode back and compares. A mismatch is reported as
     <em>"asked NOPE, rig reports LSB"</em> rather than pretending it worked.
   </p>
+
+  <h3>Log</h3>
+
+  <p>
+    Opens a dialog, then records the QSO to an external logger — N1MM, Log4OM, AC
+    Log, or anything that speaks one of their inbound formats.
+  </p>
+
+  <figure>
+    <img src="shots/07-log-dialog.png" alt="The Log this QSO dialog, with every field pre-filled from the spot and editable.">
+    <figcaption>
+      Every field is filled in from the spot and <strong>every field is
+      editable</strong> — you are the authority on what you worked. RST defaults to
+      <code>599</code> for CW and <code>59</code> otherwise. Nothing is sent until
+      you press <strong>Log it</strong>; Cancel or Escape sends nothing.
+    </figcaption>
+  </figure>
+
+  <h4>Or re-spot it</h4>
+
+  <p>
+    If you are signed in to pota.app, the dialog grows a second button. It posts a
+    spot for the activator you just worked, with a comment built from a template
+    you control:
+  </p>
+
+  <pre><code>{RST_SENT} from {MY_GRIDSQUARE} ({MY_LOCATION}) {IFCOMMENT - {COMMENT}}</code></pre>
+
+  <p>
+    which produces, for example, <code>59 from FN20 (NJ) - nice signal, 5
+    watts</code>. The <code>{IFCOMMENT …}</code> group disappears entirely when you
+    have not written a comment, so you never get a dangling dash.
+  </p>
+
+  <figure>
+    <img src="shots/08-respot-dialog.png" alt="The same dialog with a Re-spot button and a live preview of the comment that will be posted.">
+    <figcaption>
+      The preview shows exactly what will be posted publicly, as you type.
+      <strong>Re-spot only appears when you are signed in</strong> — it posts as you,
+      under your callsign.
+    </figcaption>
+  </figure>
+
+  <p>
+    <strong>Every re-spot carries a marker: <code>[via RF-PSH]</code>.</strong> It is
+    appended automatically and there is no setting to remove it — a provenance
+    marker that can be switched off is not a marker. It is public and permanent on
+    each spot.
+  </p>
+
+  <h4>What it needs</h4>
+
+  <p>
+    Two things: <strong>your callsign</strong> in the extension's settings, and a
+    <strong>log target</strong> on the bridge. The button appears as soon as your
+    callsign is set; if the bridge has no logger configured the dialog says so
+    rather than the button silently failing.
+  </p>
+
 
   <h3>Can't hear this</h3>
 
@@ -620,14 +682,15 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
     <code>rigctld</code> already does the Hamlib work.
   </p>
 
-  <h2>Nothing leaves your machine</h2>
+  <h2>Nothing leaves your machine — with one exception</h2>
 
   <p>Worth being explicit about, because it is unusual:</p>
 
   <ul>
     <li><strong>No telemetry.</strong> No analytics, no crash reporting, no usage
       pings.</li>
-    <li><strong>No account.</strong> Nothing to sign into or sign up for.</li>
+    <li><strong>No account.</strong> Nothing to sign into or sign up for. The
+      extension has no server of its own.</li>
     <li><strong>No remote service.</strong> The extension talks to the bridge on
       <code>127.0.0.1</code>, and to pota.app — the page you already have open.
       That is the whole list.</li>
@@ -636,6 +699,16 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       Callsigns in it are masked by default — a callsign belongs to the activator
       or spotter, not to us.</li>
   </ul>
+
+  <div class="note warn">
+    <strong>The one exception: Re-spot.</strong>
+    Pressing <em>Re-spot</em> in the log dialog posts a spot to
+    <code>api.pota.app</code> as you, using your existing pota.app session. That is
+    a <strong>public post under your callsign</strong>, visible to everyone using
+    pota.app. It is why the button only appears when you are signed in, why it
+    shows you the exact comment before sending, and why it says
+    <code>[via RF-PSH]</code> on the end.
+  </div>
 
   <div class="note ok">
     <strong>Reporting a bug</strong>

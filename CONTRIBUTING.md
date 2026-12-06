@@ -71,6 +71,51 @@ Two things that will bite you:
 - **The site's classes are not ours to use**, and ours are not theirs. `psh-`
   exists so the two cannot be confused.
 
+### Two more that are not about the DOM
+
+- **A content script cannot fetch the bridge.** pota.app is HTTPS and the bridge
+  is HTTP, so a `fetch()` from a content script is blocked as **mixed content**.
+  Everything — `/tune`, `/log`, `/health` — goes through the service worker,
+  which has the extension's origin and `host_permissions`. Getting this wrong is
+  quiet: the request fails and the feature looks like it was never built.
+- **`trace` and `log` are different messages.** `trace` is a debug log line;
+  `log` is a QSO to record. They were briefly the same name, and a QSO message
+  was swallowed as a debug line — which presented as "no reply from the
+  extension" and cost an hour.
+
+## Adding a logger
+
+`bridge/go/loggers.go` has a `logAdapter` interface and a registry. Implement
+`Name`, `Describe`, `DefaultAddr` and `Send`, register it in `init()`, and it
+appears in `-log-target` and on `/health`. Nothing else changes.
+
+**Loggers disagree about mode vocabulary.** N1MM's canonical phone mode is `SSB`;
+ADIF 3.x deprecated `SSB` in favour of `USB`/`LSB`. So the same QSO goes out as
+`SSB` to N1MM and `LSB` to Log4OM — an adapter usually needs its own mapping
+rather than sharing `adifMode`. Collapsing them logs the wrong mode, silently.
+
+**And the field the logger needs may not be in the DOM.** The POTA park *name*
+is not an `ext-*` attribute; it exists only as link text. If you need a field,
+check whether the site actually exposes it before assuming the contract covers it.
+
+**Some loggers need a flow, not a record.** N3FJP's API drives AC Log's user
+interface: set the call, `CALLTAB`, fill the fields, `ENTER`. A single "here is a
+QSO" message does nothing. See `aclog.go`.
+
+## Rig control is a choice, not a hard-wired path
+
+`-rig-control rigctld` (default) or `aclog`. The AC Log path sets the frequency
+and **nothing else** — no mode, and no read-back verification, because ACLog would
+report its own rig interface's view rather than the rig's. See `aclog.go` and the
+README for what that costs. If you add a third path, report its limits on
+`/health` the same way rather than letting them be discovered.
+
+## Go's regexp has no backreferences
+
+RE2, not PCRE. `</\1>` is a **compile error at startup**, not a pattern that
+fails to match — which at least fails loudly. Match the tag name on both sides and
+compare, as `aclogField` does.
+
 ## The bridge: three things not to "simplify"
 
 These look redundant and are not. Each was found the hard way, against a real rig.
