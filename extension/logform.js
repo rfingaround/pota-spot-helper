@@ -80,6 +80,10 @@ function askForQSO(spot, opts) {
     wrap.setAttribute("aria-label", "Log this QSO");
 
     const rst = defaultRST(spot.potaMode);
+    // The operator's usual power, from Settings. Pre-filled so it is not retyped
+    // every QSO, and editable because it is not always the same — a QRP
+    // activation and a 100 W one are the same station.
+    const txPower = (opts.settings && opts.settings.txPower) || "";
 
     // Every field is an input. The spot's values are the starting point, not a
     // fixed record.
@@ -117,6 +121,7 @@ function askForQSO(spot, opts) {
             ${field("mode", "Mode", spot.potaMode, { max: 12 })}
             ${field("rst-sent", "RST sent", rst, { max: 6 })}
             ${field("rst-rcvd", "RST received", rst, { max: 6 })}
+            ${field("tx-power", "TX power (W)", txPower, { max: 10 })}
           </div>
           ${field("comment", "Comment", "", { wide: true })}
 
@@ -161,6 +166,7 @@ function askForQSO(spot, opts) {
       mode: val("mode").trim().toUpperCase(),
       rstSent: val("rst-sent").trim(),
       rstRcvd: val("rst-rcvd").trim(),
+      txPower: val("tx-power").trim(),
       comment: val("comment").trim()
     });
 

@@ -80,6 +80,7 @@ var aclogFieldIDs = map[string]string{
 	"comments": "TXTENTRYCOMMENTS",
 	"rst_sent": "TXTENTRYRSTS",
 	"rst_rcvd": "TXTENTRYRSTR",
+	"power":    "TXTENTRYPOWER",
 	// These two only work with ACLog's rig interface OFF. See the header note.
 	"band": "TXTENTRYBAND",
 	"mode": "TXTENTRYMODE",
@@ -213,6 +214,12 @@ func (aclogAdapter) Send(addr string, q QSO) error {
 		commands = append(commands, aclogCmd("SETCONTROL", nil, [][2]string{
 			{"CONTROL", aclogFieldIDs["rst_rcvd"]},
 			{"VALUE", q.RSTRcvd},
+		}))
+	}
+	if q.TXPower != "" {
+		commands = append(commands, aclogCmd("SETCONTROL", nil, [][2]string{
+			{"CONTROL", aclogFieldIDs["power"]},
+			{"VALUE", q.TXPower},
 		}))
 	}
 

@@ -719,6 +719,7 @@ type logRequest struct {
 	RSTRcvd  string `json:"rst_rcvd"`
 	ParkRef  string `json:"ref"`
 	ParkName string `json:"park_name"`
+	TXPower  string `json:"tx_power"`
 	Comment  string `json:"comment"`
 }
 
@@ -756,6 +757,7 @@ func handleLog(w http.ResponseWriter, r *http.Request) {
 		Mode:     req.Mode,
 		RSTSent:  req.RSTSent,
 		RSTRcvd:  req.RSTRcvd,
+		TXPower:  req.TXPower,
 		ParkRef:  req.ParkRef,
 		ParkName: req.ParkName,
 		Comment:  req.Comment,

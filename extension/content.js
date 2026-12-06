@@ -559,6 +559,7 @@ async function onClick(ev) {
           parkName: spot.parkName,
           rstSent: f.rstSent,
           rstRcvd: f.rstRcvd,
+          txPower: f.txPower,
           comment: f.comment
         });
 
@@ -796,6 +797,10 @@ let settings = {
   // The operator's own grid square and location, for the re-spot template.
   myGridsquare: "",
   myLocation: "",
+  // The operator's usual transmit power, pre-filled into the log dialog so it
+  // is not retyped every QSO. Editable there — a QRP activation and a 100 W one
+  // are the same station.
+  txPower: "",
   // The re-spot comment template. Empty means the built-in default,
   // which Settings shows so the parameters are discoverable.
   respotTemplate: "",
@@ -825,6 +830,7 @@ async function loadSettings() {
       // The operator's own grid square and location, for the re-spot template.
       myGridsquare: "",
       myLocation: "",
+      txPower: "",
       // The re-spot comment template. Empty means the built-in default,
       // which Settings shows so the parameters are discoverable.
       respotTemplate: "",

@@ -110,6 +110,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         park_name: msg.parkName || "",
         rst_sent: msg.rstSent || "",
         rst_rcvd: msg.rstRcvd || "",
+        tx_power: msg.txPower || "",
         comment: msg.comment || ""
       };
 

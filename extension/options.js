@@ -5,6 +5,7 @@ const DEFAULTS = {
   digitalModePolicy: "set",
   myCall: "",
   myGridsquare: "",
+  txPower: "",
   myLocation: "",
   respotTemplate: "",
   loggingEnabled: true
@@ -21,6 +22,7 @@ async function load() {
   $("digitalModePolicy").value = s.digitalModePolicy || "set";
   $("myCall").value = s.myCall || "";
   $("myGridsquare").value = s.myGridsquare || "";
+  $("txPower").value = s.txPower || "";
   $("myLocation").value = s.myLocation || "";
   $("respotTemplate").value = s.respotTemplate || "";
   updateRespotPreview();
@@ -68,6 +70,9 @@ async function save() {
   // given, so normalise here rather than in every adapter.
   const myCall = $("myCall").value.trim().toUpperCase();
   const myGridsquare = $("myGridsquare").value.trim().toUpperCase();
+  // Not uppercased and not normalised: power is free text ("5", "100", "5W")
+  // and the operator's own wording is what goes in the log.
+  const txPower = $("txPower").value.trim();
   const myLocation = $("myLocation").value.trim();
   const respotTemplate = $("respotTemplate").value.trim();
   const loggingEnabled = $("loggingEnabled").checked;
@@ -78,6 +83,7 @@ async function save() {
     digitalModePolicy,
     myCall,
     myGridsquare,
+    txPower,
     myLocation,
     respotTemplate,
     loggingEnabled

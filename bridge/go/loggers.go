@@ -57,6 +57,7 @@ type QSO struct {
 	Mode     string // ADIF-ish: CW, SSB, FT8, …
 	RSTSent  string
 	RSTRcvd  string
+	TXPower  string // free text, e.g. "5", "100", "5W" — the operator's wording
 	ParkRef  string // POTA reference, e.g. US-6888
 	ParkName string
 	Comment  string
@@ -233,6 +234,9 @@ func (n1mmAdapter) Send(addr string, q QSO) error {
 		{"call", q.Callsign},
 		{"snt", firstNonEmpty(q.RSTSent, "59")},
 		{"rcv", firstNonEmpty(q.RSTRcvd, "59")},
+		// N1MM's field is "power", NOT "txpwr" — confirmed against not1mm's
+		// contact_info dict, which is the N1MM format in a form that can be read.
+		{"power", q.TXPower},
 		{"comment", n1mmComment(q)},
 		{"StationName", host},
 		{"NetBiosName", host},
@@ -315,6 +319,10 @@ func (log4omAdapter) Send(addr string, q QSO) error {
 	adif("MODE", adifMode(q.Mode))
 	adif("RST_SENT", firstNonEmpty(q.RSTSent, "59"))
 	adif("RST_RCVD", firstNonEmpty(q.RSTRcvd, "59"))
+	// ADIF's power tag is TX_PWR. Note this is a DIFFERENT name from N1MM's
+	// "power" — which is why the adapters keep their own field maps rather than
+	// sharing one.
+	adif("TX_PWR", q.TXPower)
 	// SIG/SIG_INFO is how ADIF carries a program reference; POTA uses SIG=POTA.
 	if q.ParkRef != "" {
 		adif("SIG", "POTA")
