@@ -418,6 +418,11 @@ def do_xit(rig_mode):
         Z <hz>    the offset itself, signed.  `Z 0` clears it.
         U XIT 1   activate it.  `U XIT 0` deactivates it, offset untouched.
 
+    ORDER IS LOAD-BEARING, verified on the rig 2026-12-06: `F <hz>` resets the
+    clarifier offset to zero on the FTDX-10 (`Z 250` then `F ...` reads back as
+    `z 0`), so `Z` has to come after the frequency change or it is discarded.
+    do_tune() sends F, M, then calls this.
+
     Setting an offset does NOT enable XIT by itself — Hamlib's documentation says
     so for set_xit, and the FTDX-10 needs the TX clarifier flag set separately
     (`XT1;`). Sending only the offset would look like it worked and would transmit
@@ -427,8 +432,16 @@ def do_xit(rig_mode):
         return "", []  # feature off — the rig's XIT is not touched at all
 
     if not is_cw_mode(rig_mode):
-        # Any other mode: XIT off. The offset is left alone, so going back to a CW
-        # spot restores the same offset without retyping it.
+        # Any other mode: XIT off.
+        #
+        # NOTE: this does NOT preserve the offset, despite what an earlier version of
+        # this function claimed. `U XIT 0` does leave the offset alone — verified on
+        # the FTDX-10 — but the `F` earlier in the tune resets the clarifier to
+        # zero, so the offset is already gone by the time this runs. The claim was
+        # true of a command sequence that never happens.
+        #
+        # Not a defect: the next CW tune sets the offset again from the bridge's
+        # config. But it must not be described as a feature.
         if DRY_RUN:
             return "off (not CW)", [{"command": "U XIT 0", "result": "dry run — not sent"}]
         try:

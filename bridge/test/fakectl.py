@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
-"""A fake rigctld, so the bridge's CW XIT logic can be exercised without the rig.
+"""A fake rigctld, so the bridge's CW XIT logic can be exercised without a rig.
 
 It answers the handful of commands the bridge uses, records every command it was
 sent, and lets the mode/power state be set from outside so the CW and non-CW paths
 can both be driven.
+
+Behaviour is modelled from what the REAL FTDX-10 was observed to do on
+2026-12-06, not from what would be convenient:
+
+  * `F <hz>` resets the clarifier offset to zero. This is why the bridge sends `Z`
+    after `F`; a fake that kept the offset across a frequency change would let a
+    wrong command order pass.
+  * `U XIT 0` leaves the offset alone.
+  * `u ?` includes XIT, as the FTDX-10 does.
+  * An unknown mode token returns `RPRT 0` and changes nothing — the silent no-op
+    that makes the bridge's read-back necessary.
 """
 import json
 import os
@@ -78,6 +89,12 @@ def handle(conn):
             reply = "VFOA"
         elif cmd.startswith("F "):
             state["hz"] = int(cmd.split()[1])
+            # A frequency change RESETS the clarifier offset to zero on the
+            # FTDX-10. Verified on the real rig 2026-12-06: set `Z 250`, then `F`,
+            # and the rig reports `z 0`. Modelled here because it is the reason
+            # the bridge sends `Z` after `F` — without this, a test that put the
+            # commands in the wrong order would still pass.
+            state["xit_offset"] = 0
             save_state()
             reply = "RPRT 0"
         elif cmd.startswith("M "):

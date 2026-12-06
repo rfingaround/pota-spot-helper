@@ -29,8 +29,10 @@ Three details that matter:
 - **Two commands, not one.** Setting an offset does not switch XIT on by itself;
   `U XIT 1` does. One command would have looked like it worked and transmitted on
   the dial frequency.
-- **The offset survives being switched off**, so going back to a CW spot restores
-  it without retyping.
+- **The offset is written on every CW tune.** `F <hz>` resets the FTDX-10's
+  clarifier offset to zero, so the bridge sets it each time rather than trusting
+  the rig to have kept it. The command order — `F`, `M`, `Z`, `U XIT` — is
+  load-bearing: `Z` before `F` is discarded.
 
 Off by default, range `±9990` Hz (the FTDX-10's clarifier range — larger values
 are refused, not clamped), and it needs **rig control: rigctld**: AC Log has no
@@ -44,10 +46,15 @@ After writing, the bridge reads the rig's XIT state back and compares — becaus
 applied it shows `XIT +250 Hz` on the button; and the debug log records it with
 the rest of the tune.
 
-**Not verified on a real rig yet.** The command mapping is checked against
-Hamlib 4.7's FTDX-10 backend and Yaesu's CAT manual, and the whole path is
-exercised against a stand-in `rigctld` — but the radio was off, so it has not
-been sent to the FTDX-10. Treat "the offset is applied" as untested for now.
+**Verified on the FTDX-10.** Run against the real radio on 2026-12-06 with
+rigctld 4.7.2: a CW tune sets the offset and the rig reads back `z 250`,
+`u XIT 1`; an SSB tune clears it (`u XIT 0`, no `Z` sent); and `u ?` reports
+`XIT` supported.
+
+**Still untested: the signal itself.** No QSO has been made with XIT engaged, and
+the offset was read back over CAT rather than seen on a receiver — so what is
+proven is that the rig accepts the commands and holds the state, not that the
+signal lands where it should.
 
 ## Fixed in 0.3.2
 

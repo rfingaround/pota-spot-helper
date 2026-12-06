@@ -297,8 +297,10 @@ Three things worth knowing about how that is decided:
   Setting an offset does **not** switch XIT on by itself — Hamlib's own docs say so,
   and the FTDX-10 needs its TX clarifier flag set separately. A version that sent
   only the offset would look like it worked and transmit on the dial frequency.
-- **The offset is left alone when XIT is switched off**, so returning to a CW spot
-  restores the same offset rather than making you retype it.
+- **The offset is set every time, not remembered by the rig.** `F <hz>` resets the
+  FTDX-10's clarifier offset to zero, so the bridge writes `Z` on every CW tune
+  rather than relying on the rig to have kept it. The order — `F`, `M`, `Z`,
+  `U XIT` — is load-bearing and verified on the rig: `Z` before `F` is discarded.
 
 | | |
 |---|---|
@@ -318,13 +320,27 @@ but XIT did not: …"`) — and in the popup, and on the Tune button, which show
 not. The bridge owns what is sent to the rig, so there is one place to look when
 wondering what a click will do.
 
-### Not verified on a real rig
+### Verified on the FTDX-10
 
 The command mapping is checked against Hamlib 4.7's FTDX-10 backend and the
 FTDX-10 CAT manual (`Z` → `RC;`/`RU;`/`RD;`, `U XIT` → `XT1;`/`XT0;`), and the
-whole path is exercised against a stand-in `rigctld`. **It has not been sent to
-the FTDX-10 yet** — the radio was off when this was built. Treat "the offset is
-applied" as untested until a tune to a CW spot with the radio on says so.
+whole path was **run against the real radio on 2026-12-06**, rigctld 4.7.2 on elf.
+What was confirmed:
+
+- `u ?` on the FTDX-10 reports `XIT`, so the capability check says `yes`.
+- A tune to a CW spot sends `F`, `M CW 0`, `Z 250`, `U XIT 1`; the rig then reads
+  back `z 250` and `u XIT 1`. **The offset is applied.**
+- A tune to an SSB spot sends `F`, `M USB 0`, `U XIT 0` and no `Z`; the rig reads
+  back `u XIT 0`. **It is switched off.**
+- `F <hz>` resets the clarifier offset to zero — `Z 250` then `F` reads back as
+  `z 0`. That is why `Z` comes last, and why the offset is written on every CW
+  tune rather than assumed to persist.
+
+**Still untested: the transmitted signal.** Nothing here was checked on the air.
+No QSO has been made with XIT engaged, and the offset was read back over CAT
+rather than observed on a receiver. What is proven is that the rig accepts the
+commands and holds the state; what is not is that the resulting signal lands where
+it should.
 
 ## The "can't hear this" mark
 
