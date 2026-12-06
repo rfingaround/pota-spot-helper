@@ -13,6 +13,21 @@ verified line by line against the real rig first, and because it is easier to
 read when working out what the Go version is supposed to do. If they ever
 disagree, the Python one is what the behaviour was derived from.
 
+### The two are not interchangeable in one respect
+
+**The Go bridge has a settings page at `http://127.0.0.1:8730/`. The Python one
+does not** — it is configured entirely by command-line flags and keeps no settings
+file. The extension's *Bridge settings…* link opens the bridge URL root, so on the
+Python bridge that link has nowhere to go.
+
+It does not open a broken tab. The extension checks what the bridge serves at its
+root first: HTML opens the page, anything else reports "no settings page here" and
+says which bridge has one. The Python bridge itself answers `GET /` with a page
+explaining the same thing, so arriving there directly is equally clear.
+
+**If you want the settings page, run the Go bridge.** That is the one the releases
+ship.
+
 ## Building
 
 ```sh
@@ -77,6 +92,18 @@ left alone. That is the FT8/FT4 policy path.
 
 HTTP status: **200** success, **400** bad request, **502** rig refused or did not
 do what was asked.
+
+### Two paths that exist only to explain themselves
+
+| Path | On the Go bridge | On the Python bridge |
+|---|---|---|
+| `GET /` | the settings page | an HTML page saying this bridge has none, and what to do instead |
+| `GET /api/config` | the settings API | the same page — there is no config to read or write |
+
+Neither is an error the user caused. Both used to be a bare
+`{"error": "unknown path"}`, which is what a user saw in a new tab after clicking
+*Bridge settings…* on the reference bridge. A 404 that explains the difference
+between the two bridges is worth the twenty lines.
 
 ## Two things the code does on purpose — do not "simplify" them
 

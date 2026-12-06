@@ -48,11 +48,96 @@ RIGCTLD_HOST = "127.0.0.1"
 RIGCTLD_PORT = 4532
 TIMEOUT = 3.0
 DRY_RUN = False
+# CW XIT: a transmitter offset in Hz, applied on a tune that lands in a CW mode
+# and switched off on any other mode. 0 means the feature is off and the rig's XIT
+# is never touched. See do_xit().
+CW_XIT_OFFSET = 0
+# The FTDX-10 clarifier range (CAT manual, RU/RD: 0000-9990 Hz). Hamlib's backend
+# declares max_xit = 9999; 9990 is the tighter and the real one. Kept in step with
+# maxXITHz in the Go bridge — the two are one API.
+MAX_XIT_HZ = 9990
 LOG_PATH = os.path.expanduser("~/.pota-bridge.log")
 # Must match buildVersion in the Go bridge. The two are one API and report the
 # same version, so a bug report says which bridge regardless of implementation.
 BRIDGE_VERSION = "1.0"
 _CAPS_CACHE = None
+_SUPPORTED_FUNCS = None
+
+# Served at `/` when someone opens the bridge URL expecting a settings page.
+#
+# This is the REFERENCE bridge: it is configured by command-line flags and has no
+# settings file, so there is nothing to show and nothing to save. The Go bridge
+# does have a settings page at this URL, which is why the extension's link points
+# here — so a user running this one lands on a page that would otherwise be a
+# bare 404 saying "unknown path".
+NO_SETTINGS_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POTA Spot Helper — bridge</title>
+<style>
+  :root { --ink:#1a1a1a; --dim:#5a5a5a; --line:#e2e2e2; --bg:#fbfaf8; }
+  @media (prefers-color-scheme:dark){
+    :root { --ink:#e8e6e3; --dim:#a09c97; --line:#33302c; --bg:#191817; }
+  }
+  body { margin:0; padding:2rem 1rem; background:var(--bg); color:var(--ink);
+         font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:44rem; margin:0 auto }
+  h1 { font-size:1.3rem; margin:0 0 .2rem }
+  h2 { font-size:1rem; margin:1.6rem 0 .4rem }
+  .sub { color:var(--dim); margin:0 0 1.4rem }
+  code { font-family:ui-monospace,Menlo,Consolas,monospace;
+         background:rgba(128,128,128,.12); padding:0 .25rem; border-radius:3px }
+  pre { background:rgba(128,128,128,.12); padding:.6rem .8rem; border-radius:4px;
+        overflow-x:auto }
+  .why { border-left:3px solid #f9a825; padding-left:.7rem; color:var(--dim);
+         font-size:.9rem }
+  ul { padding-left:1.2rem }
+</style>
+</head>
+<body>
+<main>
+  <h1>This bridge has no settings page</h1>
+  <p class="sub">It is running, and it is answering — there is just nothing here.</p>
+
+  <p class="why">
+    You are running <code>pota-bridge.py</code>, the <strong>reference</strong>
+    implementation. The shipped Go bridge serves a settings page at this address;
+    this one is configured entirely by command-line flags and keeps no settings
+    file. So the page the extension links to does not exist on this bridge.
+  </p>
+
+  <h2>What to do instead</h2>
+  <p>Every setting is a flag. Restart the bridge with the ones you want:</p>
+  <pre><code>./pota-bridge.py --port 8730 --rigctld 127.0.0.1:4532
+./pota-bridge.py --dry-run              # never write to the rig
+./pota-bridge.py --cw-xit 250           # CW transmit offset, Hz</code></pre>
+
+  <h2>Or use the bridge with a settings page</h2>
+  <p>
+    The Go bridge is the one that ships, and it has a settings page here — a
+    config file, a form, and command-line flags that override it. One static
+    binary, no Python needed:
+  </p>
+  <ul>
+    <li><a href="https://github.com/rfingaround/pota-spot-helper/releases">Downloads</a>
+        — one archive per platform, bridge and extension together.</li>
+    <li>Read it first if you prefer:
+        <a href="https://github.com/rfingaround/pota-spot-helper/blob/main/bridge/pota-bridge.py">the reference</a>
+        is what this process is.</li>
+  </ul>
+
+  <h2>Is it working?</h2>
+  <p>
+    <a href="/health">/health</a> reports the bridge, the rig's power state and
+    the rig's identity. If that answers, the bridge is fine and the extension will
+    reach it.
+  </p>
+</main>
+</body>
+</html>
+"""
 
 # Hamlib error codes we care about naming (rig.h, enum rig_errcode_e)
 HAMLIB_ERRORS = {
@@ -211,6 +296,45 @@ def mode_supported(tok):
     return any(m.upper() == tok.upper() for m in modes), True
 
 
+def supported_funcs():
+    """The rig's supported function tokens, from `u ?`.
+
+    Same three-valued convention as supported_modes: None means "unknown", and a
+    capability query that fails must never block a tune.
+    """
+    global _SUPPORTED_FUNCS
+    if _SUPPORTED_FUNCS is not None:
+        return _SUPPORTED_FUNCS
+    try:
+        reply = check_reply(rigctld_send(["u ?"])[0], "get_funcs")
+    except (OSError, RigctldError):
+        return None
+    funcs = reply.split()
+    if not funcs:
+        return None
+    _SUPPORTED_FUNCS = funcs
+    return funcs
+
+
+def func_supported(tok):
+    """(supported, known). known=False means "could not determine"."""
+    funcs = supported_funcs()
+    if funcs is None:
+        return True, False
+    return any(f.upper() == tok.upper() for f in funcs), True
+
+
+def xit_supported():
+    """The three-valued XIT answer as one word. "unknown" is reported as itself:
+    `u ?` failing must not be presented as "this rig cannot do XIT" — those lead to
+    opposite decisions.
+    """
+    ok, known = func_supported("XIT")
+    if not known:
+        return "unknown"
+    return "yes" if ok else "no"
+
+
 def power_state():
     """Return (state, label). \\get_powerstat is allowed even when powered off."""
     try:
@@ -219,6 +343,141 @@ def power_state():
         return None, str(err)
     label = {"0": "off", "1": "on", "2": "standby", "4": "operate"}.get(reply, f"unknown({reply})")
     return reply, label
+
+
+def is_cw_mode(tok):
+    """True for the Hamlib CW mode tokens. CWR included — CW reversed is still CW."""
+    return (tok or "").strip().upper() in ("CW", "CWR")
+
+
+def read_xit():
+    """(offset, enabled, error) from `z` and `u XIT`.
+
+    NOTE: `z` returns the offset even when XIT is switched off — the offset and the
+    on/off flag are two separate things on the rig, and both have to be read to know
+    the truth. The flag comes from `u XIT`, not from `z` returning zero.
+    """
+    try:
+        replies = rigctld_send(["z", "u XIT"])
+    except OSError as err:
+        return None, None, str(err)
+    if len(replies) < 2:
+        return None, None, "short reply from rigctld"
+    offset = enabled = None
+    if not replies[0].startswith("RPRT"):
+        try:
+            offset = int(replies[0].strip())
+        except ValueError:
+            offset = None
+    if not replies[1].startswith("RPRT"):
+        enabled = replies[1].strip() != "0"
+    if offset is None and enabled is None:
+        return None, None, "could not read XIT state"
+    return offset, enabled, None
+
+
+def verify_xit(want_on, want_offset):
+    """Compare the rig's XIT state with what was asked for.
+
+    Three outcomes, and the caller must tell them apart:
+        ""                      matches what was asked for
+        "asked XIT …, rig …"    a real mismatch
+        "unverified: …"         could not read it back — NOT a mismatch
+
+    The third is distinct on purpose: a rig that does not answer `z`/`u XIT` has not
+    failed, and saying it did would invent a fault out of a missing answer.
+
+    want_offset is only compared when want_on is true, because switching XIT off
+    deliberately leaves the offset alone.
+    """
+    offset, enabled, err = read_xit()
+    if err:
+        return f"unverified: could not read XIT back ({err})"
+    if enabled is None:
+        return "unverified: could not read the XIT on/off state back"
+    if enabled != want_on:
+        return f"asked XIT {'on' if want_on else 'off'}, rig reports {'on' if enabled else 'off'}"
+    if want_on and offset is not None and offset != want_offset:
+        return f"asked XIT {want_offset:+d} Hz, rig reports {offset:+d} Hz"
+    return ""
+
+
+def do_xit(rig_mode):
+    """Apply the CW transmitter offset, or switch it off. Returns (label, steps).
+
+    THE RULE (operator, 2026-12-06): the offset is sent only when the feature is
+    enabled and the rig has just landed in a CW mode; on any other mode XIT is
+    switched off.
+
+    The decision is made from the mode the RIG reports, not the mode asked for.
+    That is deliberate: a frequency-only tune (an FT8 spot with WSJT-X owning the
+    rig) leaves the mode untouched, so the request says nothing about whether this
+    is a CW contact — the read-back does.
+
+    TWO WRITES, because on this rig the offset and the on/off flag are separate:
+        Z <hz>    the offset itself, signed.  `Z 0` clears it.
+        U XIT 1   activate it.  `U XIT 0` deactivates it, offset untouched.
+
+    Setting an offset does NOT enable XIT by itself — Hamlib's documentation says
+    so for set_xit, and the FTDX-10 needs the TX clarifier flag set separately
+    (`XT1;`). Sending only the offset would look like it worked and would transmit
+    on the dial frequency.
+    """
+    if CW_XIT_OFFSET == 0:
+        return "", []  # feature off — the rig's XIT is not touched at all
+
+    if not is_cw_mode(rig_mode):
+        # Any other mode: XIT off. The offset is left alone, so going back to a CW
+        # spot restores the same offset without retyping it.
+        if DRY_RUN:
+            return "off (not CW)", [{"command": "U XIT 0", "result": "dry run — not sent"}]
+        try:
+            replies = rigctld_send(["U XIT 0"])
+        except OSError as err:
+            return f"could not switch XIT off: {err}", [{"command": "U XIT 0", "error": str(err)}]
+        entry = {"command": "U XIT 0"}
+        if replies:
+            entry["result"] = replies[0]
+            try:
+                check_reply(replies[0], "U XIT 0")
+            except RigctldError as err:
+                entry["error"] = str(err)
+        if entry.get("error"):
+            return f"could not switch XIT off: {entry['error']}", [entry]
+        why = verify_xit(False, 0)
+        if why:
+            return f"off (not CW), but {why}", [entry]
+        return "off (not CW)", [entry]
+
+    offset = max(-MAX_XIT_HZ, min(MAX_XIT_HZ, CW_XIT_OFFSET))
+    commands = [f"Z {offset}", "U XIT 1"]
+    if DRY_RUN:
+        return (
+            f"on, {offset:+d} Hz (dry run)",
+            [{"command": c, "result": "dry run — not sent"} for c in commands],
+        )
+
+    try:
+        replies = rigctld_send(commands)
+    except OSError as err:
+        return f"could not set XIT: {err}", [{"command": commands[0], "error": str(err)}]
+
+    steps = []
+    bad = None
+    for cmd, reply in zip(commands, replies):
+        entry = {"command": cmd, "result": reply}
+        try:
+            check_reply(reply, cmd)
+        except RigctldError as err:
+            entry["error"] = str(err)
+            bad = bad or entry["error"]
+        steps.append(entry)
+    if bad:
+        return f"could not set XIT: {bad}", steps
+    why = verify_xit(True, offset)
+    if why:
+        return f"on, {offset:+d} Hz, but {why}", steps
+    return f"on, {offset:+d} Hz", steps
 
 
 def do_tune(hz, mode):
@@ -255,7 +514,21 @@ def do_tune(hz, mode):
     if DRY_RUN:
         steps.append({"command": f"F {hz}", "result": "dry run — not sent"})
         steps.append({"command": f"M {mode} 0", "result": "dry run — not sent"})
-        return {"ok": True, "dry_run": True, "steps": steps}
+        result = {"ok": True, "dry_run": True, "steps": steps}
+        # No read-back in a dry run, so the rig's mode is not knowable. Use the
+        # requested mode when there is one, and say so when there is not, rather
+        # than pretending to know what the rig would have reported.
+        if CW_XIT_OFFSET:
+            if not mode:
+                result["xit"] = (
+                    "not decided — dry run, and no mode was requested "
+                    "(the real run decides from the mode the rig reports)"
+                )
+            else:
+                label, xit_steps = do_xit(mode)
+                result["xit"] = label
+                steps.extend(xit_steps)
+        return result
 
     # Power check first, so "radio is off" is reported as itself.
     _, label = power_state()
@@ -330,6 +603,25 @@ def do_tune(hz, mode):
         done = [s["command"] for s in steps if s.get("result") == "RPRT 0"]
         if done:
             result["partial"] = f"commands accepted: {', '.join(done)}"
+
+    # --- CW XIT, decided from the mode the RIG reports ---
+    #
+    # After the read-back, not before: the read-back is what makes the decision
+    # safe. A frequency-only tune leaves the mode untouched, so only the rig can
+    # say whether this landed in CW.
+    if CW_XIT_OFFSET:
+        xit_mode = actual.get("mode") if actual.get("ok") else mode
+        label, xit_steps = do_xit(xit_mode)
+        result["xit"] = label
+        steps.extend(xit_steps)
+        # A failed XIT write does not fail the tune: frequency and mode are right,
+        # and calling the whole thing failed would send the operator back to a
+        # button that would do the same thing again. It is surfaced in its own
+        # field — and it matters, because a stale XIT means transmitting off the
+        # frequency shown on the dial.
+        if label.startswith("could not") or ", but " in label:
+            note = result.get("note", "")
+            result["note"] = (note + "; " if note else "") + f"tune succeeded but XIT did not: {label}"
     return result
 
 
@@ -380,6 +672,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_html(self, code, text):
+        body = text.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -402,11 +702,38 @@ class Handler(BaseHTTPRequestHandler):
                 # grey out a Tune button for a mode this rig cannot do, instead of
                 # sending a command that would silently do nothing.
                 "supported_modes": supported_modes() or [],
+                # The CW transmitter offset. 0 means the feature is off. The
+                # extension shows this so an operator can see that a tune will
+                # move XIT, rather than discovering it from a signal report.
+                "cw_xit": {
+                    "offset_hz": CW_XIT_OFFSET,
+                    "enabled": CW_XIT_OFFSET != 0,
+                    "max_hz": MAX_XIT_HZ,
+                    "supported": xit_supported(),
+                    "available": True,
+                },
             })
         elif self.path == "/get":
             self._send(200, do_get())
+        elif self.path in ("/", "/index.html", "/api/config"):
+            # This bridge has NO settings page. The Go bridge serves one at `/`,
+            # and the extension's "Bridge settings…" link opens the bridge URL
+            # root — so a user running this reference implementation used to get a
+            # raw `{"error": "unknown path"}` in a new tab, which says what went
+            # wrong without saying why or what to do about it.
+            #
+            # The honest answer: this implementation is configured entirely by
+            # command-line flags and has no settings file to edit, so there is no
+            # page to serve. Say that, and say what to do instead.
+            self._send_html(404, NO_SETTINGS_PAGE)
         else:
-            self._send(404, {"ok": False, "error": "unknown path", "paths": ["/health", "/get", "/tune"]})
+            self._send(404, {
+                "ok": False,
+                "error": "unknown path",
+                "paths": ["/health", "/get", "/tune"],
+                "note": "this is the reference bridge; it has no settings page "
+                        "(GET / explains)",
+            })
 
     def do_POST(self):
         if self.path != "/tune":
@@ -456,22 +783,37 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global RIGCTLD_HOST, RIGCTLD_PORT, DRY_RUN
+    global RIGCTLD_HOST, RIGCTLD_PORT, DRY_RUN, CW_XIT_OFFSET
 
     p = argparse.ArgumentParser(description="HTTP -> rigctld bridge for POTA Spot Helper")
     p.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1)")
     p.add_argument("--port", type=int, default=8730, help="HTTP port (default 8730)")
     p.add_argument("--rigctld", default="127.0.0.1:4532", help="rigctld host:port")
     p.add_argument("--dry-run", action="store_true", help="log commands, never send them")
+    p.add_argument(
+        "--cw-xit",
+        type=int,
+        default=0,
+        metavar="HZ",
+        help=f"CW XIT offset in Hz, applied on a CW tune and cleared otherwise "
+             f"(0 = off, max \u00b1{MAX_XIT_HZ})",
+    )
     args = p.parse_args()
 
     RIGCTLD_HOST, _, port = args.rigctld.partition(":")
     RIGCTLD_PORT = int(port or 4532)
     DRY_RUN = args.dry_run
+    if not -MAX_XIT_HZ <= args.cw_xit <= MAX_XIT_HZ:
+        p.error(f"--cw-xit {args.cw_xit} is outside \u00b1{MAX_XIT_HZ} Hz (the FTDX-10 clarifier range)")
+    CW_XIT_OFFSET = args.cw_xit
 
     print(f"pota-bridge listening on http://{args.host}:{args.port}")
     print(f"  rigctld at {RIGCTLD_HOST}:{RIGCTLD_PORT}")
     print(f"  dry run: {'ON — nothing will move' if DRY_RUN else 'off'}")
+    if CW_XIT_OFFSET:
+        print(f"  CW XIT: {CW_XIT_OFFSET:+d} Hz on a CW tune, off on any other mode")
+    else:
+        print("  CW XIT: off (the rig's transmitter offset is not touched)")
     print(f"  logging to {LOG_PATH}")
 
     state, label = power_state()

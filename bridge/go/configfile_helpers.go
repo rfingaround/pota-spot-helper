@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 func osOpenAppend(path string) (*os.File, error) {
@@ -60,6 +61,11 @@ func reapplyOverrides() {
 	}
 	if v, ok := overrideValues["dry_run"]; ok {
 		cfg.dryRun = v == "true"
+	}
+	if v, ok := overrideValues["cw_xit_offset"]; ok {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.cwXITOffset = n
+		}
 	}
 }
 

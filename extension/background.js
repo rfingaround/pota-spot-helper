@@ -157,6 +157,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       spotId: msg.spotId
     };
 
+    // No xit in the request: the offset is a BRIDGE setting, not an extension
+    // one. The extension cannot know it, and should not — the bridge owns what is
+    // sent to the rig, and one place for it means one place to check.
+
     if (settings.dryRun) {
       logEvent("tune.dryrun", payload);
       console.log("[POTA Spot Helper] DRY RUN — would send:", payload);
@@ -179,6 +183,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         asked: payload.hz,
         rig: body.read_back && body.read_back.hz,
         mode: body.read_back && body.read_back.mode,
+        // The CW transmitter offset, when configured. In the log because it is the
+        // one part of a tune that moves where the transmitter is, and a report of
+        // "I was off frequency" is answered by this line or not at all.
+        xit: body.xit || undefined,
         why: body.frequency || body.mode || body.error || undefined
       });
       sendResponse({ ok: res.ok && body.ok !== false, status: res.status, ...body });

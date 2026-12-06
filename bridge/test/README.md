@@ -1,3 +1,15 @@
+# Test rigs
+
+Two things that stand in for hardware so the bridge can be exercised without it.
+Neither is a product; both exist so a claim can be checked instead of asserted.
+
+| | Stands in for | Run |
+|---|---|---|
+| `receiver.py` | an external **logger** — N1MM, Log4OM, AC Log | manually, while clicking Log |
+| `fakectl.py` + `test-xit.py` | a **rig** behind `rigctld` | automatically |
+
+---
+
 # A stand-in logger, for testing
 
 `receiver.py` pretends to be an external logger so QSO logging can be exercised
@@ -66,3 +78,38 @@ It flags the two mistakes most likely to pass unnoticed:
 
 If a real logger is already running, give the receiver a different port with
 `--port` and point the bridge at that instead.
+
+---
+
+# A stand-in rig, for testing CW XIT
+
+`fakectl.py` is a fake `rigctld` — a few hundred lines that answer the handful of
+commands the bridge uses, and remember the rig state they leave behind. `test-xit.py`
+runs the **shipped** bridge against it and checks the commands that come out.
+
+```sh
+cd ../go && go build -o ../test/pota-bridge-test .
+cd ../test && ./test-xit.py
+
+BRIDGE=../pota-bridge.py ./test-xit.py    # against the reference bridge too
+```
+
+It starts both processes on its own ports (bridge 8730, fake rigctld 4599), writes
+its scratch files beside itself, and cleans up on exit. Nothing here touches a
+radio, and nothing here needs one.
+
+**What it proves:** the rule is implemented — the offset is applied on a tune that
+lands in CW, switched off on any other mode, and decided from the mode the *rig*
+reports rather than the one requested. That last one is the case a request-only
+implementation would get wrong, and it is why the frequency-only tests exist.
+
+**What it does not prove:** that the FTDX-10 accepts any of it. `fakectl.py`
+answers the way Hamlib 4.7's FTDX-10 backend is written to (`Z` → `RC;` `RU;`/`RD;`,
+`U XIT` → `XT1;`/`XT0;`), which is documentation read carefully, not a radio
+answering. **A tune to a CW spot with the radio on is the only thing that closes
+that gap**, and it is not something a script can do for you.
+
+**A note on why the fake exists at all:** the same reason `receiver.py` does. The
+real thing was not available when the code was written — the radio was off — and
+"untested" is a worse answer than "tested against everything except the radio",
+provided it is said plainly which is which.

@@ -55,6 +55,11 @@ type bridgeConfig struct {
 	// Behaviour.
 	DryRun  bool   `json:"dry_run,omitempty"`
 	LogPath string `json:"log_path,omitempty"`
+
+	// CW XIT: the transmitter offset, in Hz, applied on a tune that lands in a CW
+	// mode and switched off on any other mode. Zero means the feature is off.
+	// Signed by nature: +250 and -250 are different offsets, not a magnitude.
+	CWXITOffset int `json:"cw_xit_offset,omitempty"`
 }
 
 // defaultConfigPath is per-OS, following each platform's convention rather than
@@ -182,6 +187,7 @@ func applyConfig(c bridgeConfig) {
 		cfg.logPath = c.LogPath
 	}
 	cfg.dryRun = c.DryRun
+	cfg.cwXITOffset = c.CWXITOffset
 }
 
 // currentConfig is the reverse, for writing the file and showing the UI.
@@ -195,5 +201,7 @@ func currentConfig() bridgeConfig {
 		LogAddr:    cfg.logAddr,
 		DryRun:     cfg.dryRun,
 		LogPath:    cfg.logPath,
+
+		CWXITOffset: cfg.cwXITOffset,
 	}
 }

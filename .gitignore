@@ -26,5 +26,15 @@ bridge/go/dist/
 pota-bridge
 dist/
 
+# The test rig's scratch files. bridge/test/pota-bridge-test is a build product
+# (build it with `go build -o ../test/pota-bridge-test .`), not something to
+# commit; the rest is state the XIT tests write and read back.
+bridge/test/pota-bridge-test
+bridge/test/state.json
+bridge/test/commands.log
+bridge/test/fakectl.log
+bridge/test/bridge.log
+bridge/test/cfg/
+
 # Deploy: site/deploy.sh publishes ONLY the paths in its PUBLIC array.
 # Everything in site/ is committed; not all of it is public.

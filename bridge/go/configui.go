@@ -129,6 +129,28 @@ const configPage = `<!doctype html>
     </fieldset>
 
     <fieldset>
+      <legend>CW</legend>
+      <label>
+        <span>CW XIT offset (Hz, + or −)</span>
+        <input type="text" id="cw_xit_offset" inputmode="numeric" placeholder="0"
+               spellcheck="false" autocomplete="off">
+      </label>
+      <div class="hint">
+        A transmitter offset for CW, so calling slightly off the spot's frequency
+        is one click instead of a menu. Applied <strong>only</strong> when a tune
+        lands in a CW mode; on any other mode XIT is switched off. Blank or
+        <code>0</code> turns the feature off and the rig's XIT is never touched.
+        Maximum <code>±9990</code> Hz. Send it as a plain signed number:
+        <code>+250</code> or <code>-250</code>.
+      </div>
+      <div class="hint">
+        Needs <em>rig control: rigctld</em>. AC Log has no equivalent command, so
+        with AC Log selected the offset is ignored and a tune says so.
+      </div>
+      <div id="over_cw_xit_offset"></div>
+    </fieldset>
+
+    <fieldset>
       <legend>Bridge</legend>
       <label>
         <span>Listen address</span>
@@ -154,8 +176,22 @@ const configPage = `<!doctype html>
 </main>
 
 <script>
-const FIELDS = ["log_target","log_addr","rig_control","rigctld","aclog_addr","http_addr","dry_run"];
+const FIELDS = ["log_target","log_addr","rig_control","rigctld","aclog_addr","http_addr","dry_run","cw_xit_offset"];
 let state = null;
+
+// The FTDX-10 clarifier range. Kept in step with maxXITHz in pota-bridge.go — the
+// bridge refuses anything larger too, so this is a courtesy, not the enforcement.
+const MAX_XIT = 9990;
+
+// parseXIT turns the field into a signed integer of Hz, or null if it is not one.
+// A leading + is accepted because that is how the setting is written down in
+// conversation, and the value is signed by nature. Blank means off (0).
+function parseXIT(raw) {
+  const s = String(raw || "").trim();
+  if (s === "") return 0;
+  if (!/^[+-]?\d+$/.test(s)) return null;
+  return parseInt(s, 10);
+}
 
 const $ = (id) => document.getElementById(id);
 const setStatus = (msg, kind) => {
@@ -183,6 +219,9 @@ function render() {
   $("aclog_addr").value = c.aclog_addr || "";
   $("http_addr").value = c.http_addr || "";
   $("dry_run").checked = !!c.dry_run;
+  // 0 means the feature is off; show it as blank rather than a literal 0 so the
+  // field reads as "not set" rather than as a value someone typed.
+  $("cw_xit_offset").value = c.cw_xit_offset ? String(c.cw_xit_offset) : "";
 
   // Say which fields a flag is forcing. A setting that looks editable but is
   // ignored is worse than one that is absent.
@@ -232,8 +271,20 @@ $("form").addEventListener("submit", async (ev) => {
     rigctld: $("rigctld").value.trim(),
     aclog_addr: $("aclog_addr").value.trim(),
     http_addr: $("http_addr").value.trim(),
-    dry_run: $("dry_run").checked
+    dry_run: $("dry_run").checked,
+    cw_xit_offset: parseXIT($("cw_xit_offset").value)
   };
+
+  if (body.cw_xit_offset === null) {
+    setStatus("CW XIT offset must be a whole number of Hz, e.g. +250, -250 or 0", "err");
+    $("save").disabled = false;
+    return;
+  }
+  if (Math.abs(body.cw_xit_offset) > MAX_XIT) {
+    setStatus("CW XIT offset must be between -" + MAX_XIT + " and +" + MAX_XIT + " Hz", "err");
+    $("save").disabled = false;
+    return;
+  }
 
   try {
     const r = await fetch("/api/config", {
@@ -324,6 +375,17 @@ func handleConfigPost(w http.ResponseWriter, r *http.Request) {
 	if incoming.RigControl != "" && incoming.RigControl != "rigctld" && incoming.RigControl != "aclog" {
 		writeJSONNoCORS(w, http.StatusBadRequest, map[string]any{
 			"ok": false, "error": `rig_control must be "rigctld" or "aclog"`,
+		})
+		return
+	}
+	// Refused, not clamped. A clamped offset would transmit off frequency by a
+	// known and unstated amount, and the operator would have no way to tell.
+	if incoming.CWXITOffset < -maxXITHz || incoming.CWXITOffset > maxXITHz {
+		writeJSONNoCORS(w, http.StatusBadRequest, map[string]any{
+			"ok": false,
+			"error": fmt.Sprintf(
+				"CW XIT offset must be between -%d and +%d Hz (got %d)",
+				maxXITHz, maxXITHz, incoming.CWXITOffset),
 		})
 		return
 	}
