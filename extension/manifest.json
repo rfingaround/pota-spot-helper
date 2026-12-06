@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "POTA Spot Helper",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "homepage_url": "https://rfingaround.com/pota-spot-helper/",
   "description": "Tune the rig to a POTA spot: sets frequency and mode via rigctld.",
   "content_scripts": [

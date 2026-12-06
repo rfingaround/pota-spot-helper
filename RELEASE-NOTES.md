@@ -1,24 +1,74 @@
-# POTA Spot Helper 0.3.1
+# POTA Spot Helper 0.3.2
 
 Three buttons on the pota.app spots page: **Tune**, **Log** and **can't hear
 this**.
 
-0.3.0 introduced QSO logging. 0.3.1 adds the fields you asked for and fixes the
-failure path.
+0.3.0 introduced QSO logging, 0.3.1 added the fields you asked for. 0.3.2 adds a
+CW transmit offset, and fixes the "Bridge settings…" link on the reference
+bridge.
 
-## What's new in 0.3.1
+## What's new in 0.3.2
 
-**A TX power field.** Recorded with the QSO and sent to your logger — `power` for
-N1MM, `TX_PWR` for ADIF, `TXTENTRYPOWER` for AC Log.
+**CW XIT offset.** A signed number of Hz on the bridge's settings page. When you
+Tune a spot that lands the rig in a CW mode, the offset is applied — so calling
+slightly off an activator's frequency is one click instead of a menu. On any
+other mode XIT is switched off.
 
-**It remembers what you typed.** TX power and both RST values are saved when you
-submit, so the next dialog opens with them. Set your usual power once in Settings
-and it is pre-filled from then on.
+*Requested by [Dan Muntz, WD4DAN](https://github.com/danohman).*
 
-**The dialog no longer disappears when a log fails.** It used to be rebuilt on
-failure, which destroyed it a moment after writing the error — so a failed log
-looked like nothing happening at all. Now it stays open, shows the reason, keeps
-what you typed, and waits for you to submit again.
+```
+CW spot   →  F <hz>   M CW 0    Z +250   U XIT 1
+SSB spot  →  F <hz>   M LSB 0               U XIT 0
+```
+
+Three details that matter:
+
+- **It is decided from the mode the rig reports, not the mode requested.** A
+  frequency-only tune — an FT8 spot with WSJT-X owning the rig — leaves the mode
+  untouched, so only the rig can say whether this is a CW contact.
+- **Two commands, not one.** Setting an offset does not switch XIT on by itself;
+  `U XIT 1` does. One command would have looked like it worked and transmitted on
+  the dial frequency.
+- **The offset survives being switched off**, so going back to a CW spot restores
+  it without retyping.
+
+Off by default, range `±9990` Hz (the FTDX-10's clarifier range — larger values
+are refused, not clamped), and it needs **rig control: rigctld**: AC Log has no
+equivalent command, and a tune says so rather than silently ignoring it.
+
+After writing, the bridge reads the rig's XIT state back and compares — because
+`RPRT 0` is not proof here either. A rig that cannot be read back is reported as
+*unverified*, not as a mismatch.
+
+**Where you can see it:** the popup shows the configured offset; a Tune that
+applied it shows `XIT +250 Hz` on the button; and the debug log records it with
+the rest of the tune.
+
+**Not verified on a real rig yet.** The command mapping is checked against
+Hamlib 4.7's FTDX-10 backend and Yaesu's CAT manual, and the whole path is
+exercised against a stand-in `rigctld` — but the radio was off, so it has not
+been sent to the FTDX-10. Treat "the offset is applied" as untested for now.
+
+## Fixed in 0.3.2
+
+**"Bridge settings…" no longer opens a page of raw JSON.** On the Python
+reference bridge (`pota-bridge.py`), that link opened the bridge's root and got
+`{"error": "unknown path"}` — because the reference bridge has no settings page
+at all. It is configured by command-line flags and keeps no config file; the Go
+bridge is the one with the page.
+
+Three changes, because the wrong answer was available in three places:
+
+- **The extension checks before it opens a tab.** It looks at what the bridge
+  serves at its root: HTML opens the settings page, anything else reports "no
+  settings page at this address" and says which bridge has one — in the settings
+  page's own status area, where the answer is readable, instead of in a stray tab.
+- **The reference bridge explains itself.** `GET /` and `GET /api/config` now
+  answer with a short page saying this bridge has no settings page, that every
+  setting is a command-line flag, and where to get the bridge that does have one.
+- **The docs say it too**, so the distinction is visible before it is discovered.
+
+*Reported by [Dan Muntz, WD4DAN](https://github.com/danohman).*
 
 ## Download
 
@@ -27,11 +77,11 @@ bridge, its startup installer, the extension, and these notes.
 
 | Platform | File |
 |---|---|
-| Linux x86_64 | `pota-spot-helper-0.3.1-linux-x86_64.tar.gz` |
-| Linux arm64 | `pota-spot-helper-0.3.1-linux-aarch64.tar.gz` |
-| macOS Apple Silicon | `pota-spot-helper-0.3.1-macos-apple-silicon.tar.gz` |
-| macOS Intel | `pota-spot-helper-0.3.1-macos-intel.tar.gz` |
-| Windows | `pota-spot-helper-0.3.1-windows-x86_64.zip` |
+| Linux x86_64 | `pota-spot-helper-0.3.2-linux-x86_64.tar.gz` |
+| Linux arm64 | `pota-spot-helper-0.3.2-linux-aarch64.tar.gz` |
+| macOS Apple Silicon | `pota-spot-helper-0.3.2-macos-apple-silicon.tar.gz` |
+| macOS Intel | `pota-spot-helper-0.3.2-macos-intel.tar.gz` |
+| Windows | `pota-spot-helper-0.3.2-windows-x86_64.zip` |
 
 `SHA256SUMS` is attached if you want to verify them.
 

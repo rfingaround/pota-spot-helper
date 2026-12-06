@@ -381,6 +381,16 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
     <em>"asked NOPE, rig reports LSB"</em> rather than pretending it worked.
   </p>
 
+  <p>
+    <strong>CW XIT.</strong> If you set a CW transmit offset on the bridge, a tune
+    that lands in a CW mode also moves your transmit frequency by that amount —
+    <code>Z +250</code> then <code>U XIT 1</code> — so calling slightly off an
+    activator is one click instead of a menu. On any other mode XIT is switched
+    off. It is decided from the mode the <em>rig</em> reports, so a
+    frequency-only tune to a rig already in CW still gets it. Off by default.
+    Requested by <a href="https://github.com/danohman">Dan Muntz, WD4DAN</a>.
+  </p>
+
   <h3>Log</h3>
 
   <p>
@@ -735,10 +745,50 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       extension is not a secret — anyone can unzip the file.</li>
     <li><strong>One click moves the radio.</strong> There is no confirmation
       prompt. That is the point, but it does mean a misclick is a misclick.</li>
+    <li><strong>CW XIT is untested on a real rig.</strong> The commands are
+      checked against Hamlib's FTDX-10 backend and Yaesu's CAT manual, and the
+      logic is exercised against a stand-in rigctld — but the radio was off when
+      it was written, so it has not been sent to one. Treat the offset as
+      unverified until a CW tune says otherwise.</li>
     <li><strong>The binaries are unsigned.</strong> See above.</li>
   </ul>
 
   <h2>Questions</h2>
+
+  <details>
+    <summary>"Bridge settings…" says there is no settings page.</summary>
+    <p>
+      You are running the wrong bridge. There are two: the <strong>Go bridge</strong>,
+      which is what the releases ship and which has the settings page, and
+      <code>pota-bridge.py</code>, the reference implementation kept in the repo
+      for reading. The reference bridge is configured by command-line flags and
+      has no page to open.
+    </p>
+    <p>
+      Use the bridge from your platform's download above and the page is there at
+      <code>http://127.0.0.1:8730/</code>. The extension checks before it opens a
+      tab, so it tells you this rather than showing you a page of raw JSON.
+    </p>
+    <p style="font-size:0.86rem;color:var(--muted)">
+      Reported by <a href="https://github.com/danohman">Dan Muntz, WD4DAN</a>.
+    </p>
+  </details>
+
+  <details>
+    <summary>How do I call slightly off a CW activator's frequency?</summary>
+    <p>
+      Set <strong>CW XIT offset</strong> on the bridge's settings page — a signed
+      number of Hz, say <code>+250</code>. From then on, a Tune that lands your rig
+      in a CW mode also shifts your transmit frequency by that much, so calling
+      up or down a little is one click rather than a menu dive. On any other mode
+      XIT is switched off, so it cannot follow you into an SSB contact.
+    </p>
+    <p>
+      It is off by default, it only works with <em>rig control: rigctld</em>, and
+      the button tells you what it did (<code>XIT +250 Hz</code>) rather than
+      leaving you to work it out from a signal report.
+    </p>
+  </details>
 
   <details>
     <summary>I clicked Tune and nothing happened.</summary>

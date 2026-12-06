@@ -123,6 +123,12 @@ archive contains the bridge, its startup installer and the extension in one
 download. Prefer to read it rather than run it? `bridge/pota-bridge.py` is the
 reference implementation — same API, same behaviour, stdlib only.
 
+**But the reference bridge has no settings page.** It is configured by
+command-line flags; the Go bridge is the one with the config file and the page at
+`http://127.0.0.1:8730/`. The extension's *Bridge settings…* link checks before it
+opens a tab, and says so rather than showing you a 404 — but if you want that page,
+run the Go bridge.
+
 **2. The extension.** `chrome://extensions` → Developer mode → **Load unpacked** →
 point at `extension/`.
 
@@ -263,6 +269,62 @@ A spot is a frequency *and* a mode, so tuning sets both. If another program
 (WSJT-X, a logger) already owns the rig over `rigctld`, two clients both setting
 the mode will fight. Settings has an option: **frequency only, leave the mode
 alone**, for FT8/FT4 spots. CW/SSB/RTTY always set the mode.
+
+## CW XIT — a transmit offset for CW
+
+Calling a CW activator slightly off their frequency is normal practice, and doing
+it by menu is the reason people stop doing it. **CW XIT offset** on the bridge's
+settings page is a signed number of Hz (`+250`, `-250`); it is a **bridge**
+setting, not an extension one.
+
+*Requested by [Dan Muntz, WD4DAN](https://github.com/danohman).*
+
+**The rule, in one sentence:** the offset is sent only when a tune lands the rig
+in a **CW mode**; on any other mode XIT is switched off.
+
+```
+CW spot   →  F <hz>   M CW 0    Z +250   U XIT 1
+SSB spot  →  F <hz>   M LSB 0               U XIT 0
+```
+
+Three things worth knowing about how that is decided:
+
+- **From the mode the rig reports, not the mode asked for.** A frequency-only tune
+  (an FT8 spot when WSJT-X owns the rig) leaves the mode untouched, so the request
+  says nothing about whether the contact is CW — the read-back does. Tuning to a
+  CW spot from a rig already in CW turns XIT on; from a rig in USB it turns it off.
+- **Two writes, not one.** `Z <hz>` sets the offset and `U XIT 1` activates it.
+  Setting an offset does **not** switch XIT on by itself — Hamlib's own docs say so,
+  and the FTDX-10 needs its TX clarifier flag set separately. A version that sent
+  only the offset would look like it worked and transmit on the dial frequency.
+- **The offset is left alone when XIT is switched off**, so returning to a CW spot
+  restores the same offset rather than making you retype it.
+
+| | |
+|---|---|
+| Range | `±9990` Hz — the FTDX-10's clarifier range. Anything larger is **refused**, not clamped |
+| Off | blank or `0`. The rig's XIT is then never touched at all |
+| Set where | the bridge settings page (`http://127.0.0.1:8730/`) or `-cw-xit HZ` |
+| Needs | **rig control: rigctld.** AC Log has no equivalent command, so with AC Log selected a tune says the offset was not applied and the rig's XIT is left as it was |
+| Capability | `u ?` is queried; the popup reports `yes` / `no` / `unknown` rather than treating a failed query as "this rig cannot do XIT" |
+| Verified | yes — after writing, the bridge reads `z` and `u XIT` back and compares. `RPRT 0` is not proof: an unsupported argument is accepted and ignored |
+
+**A failed XIT write does not fail the tune.** Frequency and mode are right, so the
+tune reports success and the offset is named in its own field (`"tune succeeded
+but XIT did not: …"`) — and in the popup, and on the Tune button, which shows
+`XIT +250 Hz` when it was applied.
+
+**Why it is a bridge setting:** the extension cannot know the offset, and should
+not. The bridge owns what is sent to the rig, so there is one place to look when
+wondering what a click will do.
+
+### Not verified on a real rig
+
+The command mapping is checked against Hamlib 4.7's FTDX-10 backend and the
+FTDX-10 CAT manual (`Z` → `RC;`/`RU;`/`RD;`, `U XIT` → `XT1;`/`XT0;`), and the
+whole path is exercised against a stand-in `rigctld`. **It has not been sent to
+the FTDX-10 yet** — the radio was off when this was built. Treat "the offset is
+applied" as untested until a tune to a CW spot with the radio on says so.
 
 ## The "can't hear this" mark
 

@@ -91,6 +91,11 @@ type config struct {
 	aclogAddr  string
 	rigControl string
 
+	// CW XIT: a transmitter offset in Hz, applied on a tune that lands in a CW
+	// mode and switched off on any other mode. 0 means the feature is off and the
+	// bridge never touches XIT. See doXIT.
+	cwXITOffset int
+
 	// Where the settings file lives. The file is the source of truth; flags
 	// override it. See configfile.go.
 	configPath string
@@ -104,6 +109,89 @@ var (
 // supportedModesCache holds the rig's supported mode tokens, from `M ?`.
 // nil means "not yet asked"; a non-nil empty slice means "asked, got nothing".
 var supportedModesCache *[]string
+
+// supportedFuncsCache holds the rig's supported function tokens, from `u ?`.
+// Same three-valued convention as supportedModesCache: nil is "unknown".
+var supportedFuncsCache *[]string
+
+// maxXITHz is the largest transmitter offset we will send, in Hz.
+//
+// Two sources agree on it. Hamlib's FTDX-10 backend declares max_xit = 9999 Hz
+// (rigs/yaesu/ftdx10.c), and the FTDX-10 CAT manual gives the clarifier offset
+// range as 0000-9990 for RU/RD. 9990 is the tighter and the real one, so that is
+// the limit used. The config UI refuses anything larger rather than clamping it,
+// because a silently-altered offset would transmit off frequency by a known and
+// unstated amount.
+const maxXITHz = 9990
+
+// supportedFuncs asks rigctld which rig functions the backend supports (`u ?`),
+// e.g. "TONE TSQL LOCK MON NB NR VOX FBKIN COMP ANF MN RIT XIT TUNER APF".
+//
+// Returns nil when it cannot be determined, and callers MUST treat nil as
+// unknown and proceed — a capability query that fails must never block a tune.
+func supportedFuncs() []string {
+	if supportedFuncsCache != nil {
+		return *supportedFuncsCache
+	}
+	replies, err := rigctldSend("u ?")
+	if err != nil || len(replies) == 0 {
+		return nil
+	}
+	line := strings.TrimSpace(replies[0])
+	if line == "" || strings.HasPrefix(line, "RPRT") {
+		return nil
+	}
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return nil
+	}
+	c := fields
+	supportedFuncsCache = &c
+	return fields
+}
+
+// funcSupported reports whether tok is in the rig's supported function list.
+// Three-valued, exactly like modeSupported: known=false means "could not
+// determine", in which case the caller proceeds and lets the read-back decide.
+func funcSupported(tok string) (ok bool, known bool) {
+	funcs := supportedFuncs()
+	if funcs == nil {
+		return true, false
+	}
+	for _, f := range funcs {
+		if strings.EqualFold(f, tok) {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// isCWMode reports whether a Hamlib mode token is a CW mode, and so the only
+// kind of mode a CW XIT offset is meant for. CWR is included: it is CW reversed,
+// not a different emission.
+func isCWMode(tok string) bool {
+	switch strings.ToUpper(strings.TrimSpace(tok)) {
+	case "CW", "CWR":
+		return true
+	}
+	return false
+}
+
+// xitSupported collapses the three-valued capability check into the one word the
+// status payload can carry. "unknown" is a real answer and is reported as itself:
+// `u ?` failing must not be presented as "this rig cannot do XIT", because those
+// lead to opposite decisions.
+func xitSupported() string {
+	ok, known := funcSupported("XIT")
+	switch {
+	case !known:
+		return "unknown"
+	case ok:
+		return "yes"
+	default:
+		return "no"
+	}
+}
 
 // supportedModes asks rigctld which modes the rig actually supports (`M ?`),
 // e.g. "AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D FMN AMN PKTFMN".
@@ -359,11 +447,53 @@ type tuneResult struct {
 	Error     string `json:"error,omitempty"`
 	Note      string `json:"note,omitempty"`
 	Partial   string `json:"partial,omitempty"`
+	// XIT describes what happened to the CW transmitter offset, when the
+	// operator has the feature configured. Empty means the feature is off.
+	XIT string `json:"xit,omitempty"`
 	// ModeUnsupported is set when the rig's own capability list (`M ?`) does not
 	// contain the requested mode. Distinct from a read-back mismatch: this is
 	// known BEFORE sending, so nothing is sent and the rig is not touched.
 	ModeUnsupported bool     `json:"mode_unsupported,omitempty"`
 	SupportedModes  []string `json:"supported_modes,omitempty"`
+}
+
+// xitReadBack is what the rig says about its transmitter offset.
+type xitReadBack struct {
+	Offset  *int   `json:"offset_hz,omitempty"`
+	Enabled *bool  `json:"enabled,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// readXIT asks the rig for the clarifier offset (`z`) and the TX clarifier flag
+// (`u XIT`).
+//
+// NOTE: `z` returns the offset even when XIT is switched off — the offset and
+// the on/off flag are two separate things on the rig, and both have to be read to
+// know the truth. The flag comes from `u XIT`, not from `z` returning zero.
+func readXIT() xitReadBack {
+	var out xitReadBack
+	replies, err := rigctldSend("z", "u XIT")
+	if err != nil {
+		out.Error = err.Error()
+		return out
+	}
+	if len(replies) < 2 {
+		out.Error = "short reply from rigctld"
+		return out
+	}
+	if !strings.HasPrefix(replies[0], "RPRT") {
+		if v, err := parseInt(replies[0]); err == nil {
+			out.Offset = &v
+		}
+	}
+	if !strings.HasPrefix(replies[1], "RPRT") {
+		flag := strings.TrimSpace(replies[1]) != "0"
+		out.Enabled = &flag
+	}
+	if out.Offset == nil && out.Enabled == nil {
+		out.Error = "could not read XIT state"
+	}
+	return out
 }
 
 type getResult struct {
@@ -439,6 +569,159 @@ func parseInt64(s string) (int64, error) {
 	return v, err
 }
 
+// doXIT applies the CW transmitter offset, or switches it off.
+//
+// THE RULE (operator, 2026-12-06), in one sentence: the offset is sent only when
+// the feature is enabled and the rig has just landed in a CW mode; on any other
+// mode XIT is switched off.
+//
+// The decision is made from the mode the RIG reports, not the mode that was
+// asked for. That is deliberate, and it covers the case the requested mode cannot:
+// a frequency-only tune (an FT8 spot when WSJT-X owns the rig) leaves the mode
+// untouched, so the request says nothing about whether this is a CW contact — but
+// the read-back does.
+//
+// Two separate writes, because on this rig the offset and the on/off flag are two
+// separate things:
+//
+//	Z <hz>     the offset itself, signed. `Z 0` clears the offset.
+//	U XIT 1    activate it. `U XIT 0` deactivates it, offset untouched.
+//
+// Setting an offset does NOT enable XIT on its own — Hamlib says so for set_xit,
+// and the FTDX-10 needs the TX clarifier flag set separately (`XT1;` in CAT
+// terms). A version that sent only the offset would look like it worked and would
+// transmit on the dial frequency.
+//
+// Checked against Hamlib 4.7's FTDX-10 backend, 2026-12-06: `Z` maps to
+// newcat_set_xit, which sends RC; then RU<offset>; or RD<offset>; and `U XIT`
+// maps to newcat_set_func RIG_FUNC_XIT, which sends XT1; / XT0;. Both commands
+// are in the FTDX-10 CAT command table and both are in the backend's
+// FTDX10_FUNCS list, so `u ?` on this rig reports XIT.
+func doXIT(rigMode string) (string, []step) {
+	if cfg.cwXITOffset == 0 {
+		return "", nil // feature off — the rig's XIT is not touched at all
+	}
+
+	if !isCWMode(rigMode) {
+		// Any other mode: XIT off. The offset is deliberately left alone, so going
+		// back to a CW spot restores the same offset without retyping it.
+		if cfg.dryRun {
+			return "off (not CW)", []step{{Command: "U XIT 0", Result: "dry run — not sent"}}
+		}
+		replies, err := rigctldSend("U XIT 0")
+		if err != nil {
+			return "could not switch XIT off: " + err.Error(), []step{
+				{Command: "U XIT 0", Error: err.Error()},
+			}
+		}
+		s := step{Command: "U XIT 0"}
+		if len(replies) > 0 {
+			s.Result = replies[0]
+			s.Error = errString(checkReply(replies[0], "U XIT 0"))
+		}
+		if s.Error != "" {
+			return "could not switch XIT off: " + s.Error, []step{s}
+		}
+		if why := verifyXIT(false, 0); why != "" {
+			return "off (not CW), but " + why, []step{s}
+		}
+		return "off (not CW)", []step{s}
+	}
+
+	offset := cfg.cwXITOffset
+	if offset > maxXITHz {
+		offset = maxXITHz
+	} else if offset < -maxXITHz {
+		offset = -maxXITHz
+	}
+
+	commands := []string{fmt.Sprintf("Z %d", offset), "U XIT 1"}
+	if cfg.dryRun {
+		steps := make([]step, 0, len(commands))
+		for _, c := range commands {
+			steps = append(steps, step{Command: c, Result: "dry run — not sent"})
+		}
+		return fmt.Sprintf("on, %+d Hz (dry run)", offset), steps
+	}
+
+	replies, err := rigctldSend(commands...)
+	if err != nil {
+		return "could not set XIT: " + err.Error(), []step{
+			{Command: commands[0], Error: err.Error()},
+		}
+	}
+	steps := make([]step, 0, len(commands))
+	bad := ""
+	for i, cmd := range commands {
+		s := step{Command: cmd}
+		if i < len(replies) {
+			s.Result = replies[i]
+			s.Error = errString(checkReply(replies[i], cmd))
+		}
+		if s.Error != "" && bad == "" {
+			bad = s.Error
+		}
+		steps = append(steps, s)
+	}
+	if bad != "" {
+		return "could not set XIT: " + bad, steps
+	}
+	if why := verifyXIT(true, offset); why != "" {
+		return fmt.Sprintf("on, %+d Hz, but %s", offset, why), steps
+	}
+	return fmt.Sprintf("on, %+d Hz", offset), steps
+}
+
+// errString turns an error into "" or its message, for the step struct.
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// joinNote appends a sentence to a note, with the separator only where it belongs.
+func joinNote(note, add string) string {
+	if note == "" {
+		return add
+	}
+	return note + "; " + add
+}
+
+// verifyXIT reads the state back and compares it with what was asked for.
+//
+// `RPRT 0` is not proof here either — an unsupported `U XIT` argument is accepted
+// and ignored, exactly as an unsupported mode is. Three outcomes, and the caller
+// must tell them apart:
+//
+//	""                    the state matches what was asked for
+//	"asked XIT …, rig…"    a real mismatch — the rig did not do what was asked
+//	"unverified: …"       could not read it back at all — NOT a mismatch
+//
+// The third is distinct on purpose. A rig that does not answer `z`/`u XIT` has not
+// failed; saying it did would be inventing a fault out of a missing answer.
+//
+// wantOn is the state that was requested; wantOffset is only compared when wantOn
+// is true, because switching XIT off deliberately leaves the offset alone.
+func verifyXIT(wantOn bool, wantOffset int) string {
+	got := readXIT()
+	if got.Error != "" {
+		return "unverified: could not read XIT back (" + got.Error + ")"
+	}
+	if got.Enabled == nil {
+		return "unverified: could not read the XIT on/off state back"
+	}
+	if *got.Enabled != wantOn {
+		state := map[bool]string{true: "on", false: "off"}[*got.Enabled]
+		wanted := map[bool]string{true: "on", false: "off"}[wantOn]
+		return fmt.Sprintf("asked XIT %s, rig reports %s", wanted, state)
+	}
+	if wantOn && got.Offset != nil && *got.Offset != wantOffset {
+		return fmt.Sprintf("asked XIT %+d Hz, rig reports %+d Hz", wantOffset, *got.Offset)
+	}
+	return ""
+}
+
 // doTune sets frequency, then mode. A spot is BOTH, and that is the order a rig
 // is retuned by hand — it also avoids a moment in a data mode on the old
 // frequency.
@@ -453,6 +736,17 @@ func doTune(hz int64, mode string) tuneResult {
 	// frequency and nothing else — band and mode follow on the rig side, and its
 	// set_band/set_mode are unavailable while that interface is on. See aclog.go.
 	if cfg.rigControl == "aclog" {
+		// The CW XIT offset is a rigctld command (`Z` / `U XIT`) with no AC Log
+		// equivalent, and AC Log cannot report the rig's mode either — so the
+		// decision this feature is built on cannot be made on this path at all.
+		// Stated up front and unconditionally: a caveat that only appears on the
+		// success path is missing exactly when the operator is reading the
+		// response most carefully.
+		if cfg.cwXITOffset != 0 {
+			res.Note = "CW XIT is not available through AC Log — it needs " +
+				"rigctld, so the offset was not touched"
+		}
+
 		if cfg.dryRun {
 			res.OK = true
 			res.DryRun = true
@@ -474,8 +768,8 @@ func doTune(hz int64, mode string) tuneResult {
 		// NO read-back. ACLog would report what its own rig interface believes,
 		// not what the rig says — a different thing wearing the same name. Say so
 		// instead of reporting a verification that did not happen.
-		res.Note = "mode is not set through AC Log; no read-back verification is " +
-			"possible on this path"
+		res.Note = joinNote(res.Note, "mode is not set through AC Log; no read-back "+
+			"verification is possible on this path")
 		return res
 	}
 
@@ -489,6 +783,19 @@ func doTune(hz int64, mode string) tuneResult {
 			res.Steps = append(res.Steps, step{
 				Command: fmt.Sprintf("M %s 0", mode), Result: "dry run — not sent",
 			})
+		}
+		// In a dry run there is no read-back, so the rig's mode is not knowable.
+		// Use the requested mode when there is one and say so when there is not,
+		// rather than pretending to know what the rig would have reported.
+		if cfg.cwXITOffset != 0 {
+			if mode == "" {
+				res.XIT = "not decided — dry run, and no mode was requested (the real " +
+					"run decides from the mode the rig reports)"
+			} else {
+				var xitSteps []step
+				res.XIT, xitSteps = doXIT(mode)
+				res.Steps = append(res.Steps, xitSteps...)
+			}
 		}
 		return res
 	}
@@ -582,6 +889,32 @@ func doTune(hz int64, mode string) tuneResult {
 			res.Partial = "commands accepted: " + strings.Join(accepted, ", ")
 		}
 	}
+
+	// --- CW XIT, decided from the mode the RIG reports ---
+	//
+	// This runs after the read-back and not before, because the read-back is what
+	// makes the decision safe: a frequency-only tune (an FT8 spot with WSJT-X
+	// owning the rig) leaves the mode untouched, so only the rig can say whether
+	// this landed in CW. It also means XIT is applied to the mode actually in use,
+	// not the one that was hoped for.
+	if cfg.cwXITOffset != 0 {
+		xitMode := mode
+		if actual.OK {
+			xitMode = actual.Mode
+		}
+		var xitSteps []step
+		res.XIT, xitSteps = doXIT(xitMode)
+		res.Steps = append(res.Steps, xitSteps...)
+		// A failed XIT write does NOT fail the tune: the frequency and mode are
+		// right, and reporting the whole thing as failed would send the operator
+		// back to a button that would do the same thing again. It is surfaced in
+		// its own field instead — and it matters, because a stale XIT means
+		// transmitting off the frequency shown on the dial. A read-back mismatch
+		// or an unverified read-back gets the same treatment, for the same reason.
+		if strings.HasPrefix(res.XIT, "could not") || strings.Contains(res.XIT, ", but ") {
+			res.Note = joinNote(res.Note, "tune succeeded but XIT did not: "+res.XIT)
+		}
+	}
 	return res
 }
 
@@ -629,6 +962,16 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 		"rig_control": map[string]any{
 			"via":        cfg.rigControl,
 			"verifiable": cfg.rigControl != "aclog",
+		},
+		// The CW transmitter offset. 0 means the feature is off. The extension
+		// shows this so an operator can see that a tune will move XIT, rather
+		// than discovering it from a signal report.
+		"cw_xit": map[string]any{
+			"offset_hz": cfg.cwXITOffset,
+			"enabled":   cfg.cwXITOffset != 0,
+			"max_hz":    maxXITHz,
+			"supported": xitSupported(),
+			"available": cfg.rigControl == "rigctld",
 		},
 	}
 	writeJSON(w, http.StatusOK, payload)
@@ -804,6 +1147,12 @@ func main() {
 	aclogAddr := flag.String("aclog-addr", "", "AC Log TCP API address, host:port (default 127.0.0.1:1100)")
 	configPath := flag.String("config", "", "settings file (default: the per-OS config directory)")
 
+	// CW XIT. Zero (the default) leaves the rig's transmitter offset alone, which
+	// is the only safe default for something that changes where the transmitter
+	// actually is. Set it in the settings page or with -cw-xit; the UI refuses
+	// anything outside ±9990 Hz rather than clamping it silently.
+	cwXIT := flag.Int("cw-xit", 0, "CW XIT offset in Hz, applied on a CW tune and cleared otherwise (0 = off, max ±9990)")
+
 	flag.Parse()
 
 	// Which flags were actually SET, as opposed to merely having a default. Only
@@ -882,6 +1231,14 @@ func main() {
 		overrideValues["dry_run"] = map[bool]string{true: "true", false: "false"}[*dryRun]
 		noteOverride("dry_run", "-dry-run")
 	}
+	if given["cw-xit"] {
+		if *cwXIT < -maxXITHz || *cwXIT > maxXITHz {
+			log.Fatalf("-cw-xit %d is outside ±%d Hz (the FTDX-10 clarifier range)", *cwXIT, maxXITHz)
+		}
+		cfg.cwXITOffset = *cwXIT
+		overrideValues["cw_xit_offset"] = fmt.Sprintf("%d", *cwXIT)
+		noteOverride("cw_xit_offset", "-cw-xit")
+	}
 
 	fmt.Printf("pota-bridge listening on http://%s\n", cfg.httpAddr)
 	fmt.Printf("  settings: %s\n", cfg.configPath)
@@ -925,6 +1282,17 @@ func main() {
 		fmt.Printf("    to %s\n", cfg.logAddr)
 	} else {
 		fmt.Printf("  QSO logging: off\n")
+	}
+	// Say the XIT setting out loud at startup. It changes where the transmitter
+	// is, so it should never be something discovered later.
+	if cfg.cwXITOffset != 0 {
+		if cfg.rigControl != "rigctld" {
+			fmt.Printf("  CW XIT: %+d Hz configured, but NOT available — it needs rigctld\n", cfg.cwXITOffset)
+		} else {
+			fmt.Printf("  CW XIT: %+d Hz on a CW tune, off on any other mode\n", cfg.cwXITOffset)
+		}
+	} else {
+		fmt.Printf("  CW XIT: off (the rig's transmitter offset is not touched)\n")
 	}
 	if _, label := powerState(); label != "" {
 		fmt.Printf("  rig power: %s\n", label)

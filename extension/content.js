@@ -693,7 +693,19 @@ async function onClick(ev) {
       flash(btn, "dry", `dry run: ${spot.hz} Hz ${mode || "(mode untouched)"}`);
       console.log("[POTA Spot Helper] dry run", spot, mode);
     } else if (reply.ok) {
-      flash(btn, "ok", `${spot.callsign} ${spot.freqKhz} kHz ${mode || "(mode untouched)"}`);
+      // A tune that lands in CW moves where the transmitter actually is when CW
+      // XIT is configured. Say so on the button: "+250 Hz" is the difference
+      // between calling on the spot's frequency and 250 Hz away from it, and the
+      // operator is about to call someone.
+      const xit =
+        reply.xit && !/^(off|not decided)/.test(reply.xit)
+          ? `  XIT ${reply.xit.replace(/^on, /, "")}`
+          : "";
+      flash(
+        btn,
+        "ok",
+        `${spot.callsign} ${spot.freqKhz} kHz ${mode || "(mode untouched)"}${xit}`
+      );
     } else {
       flash(btn, "err", reply.error || reply.hint || `failed (${reply.status || "?"})`);
     }

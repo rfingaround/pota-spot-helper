@@ -91,9 +91,27 @@ async function render() {
     if (!lg.configured && lg.available) {
       lines.push(`  (bridge supports: ${lg.available})`);
     }
+    // The CW transmitter offset changes where the radio actually transmits, so it
+    // is shown here rather than left to be discovered from a signal report.
+    const xit = h.cw_xit || {};
+    if (xit.enabled) {
+      lines.push(`CW XIT: ${xit.offset_hz > 0 ? "+" : ""}${xit.offset_hz} Hz on a CW tune`);
+      if (xit.available === false) {
+        lines.push(`  ← not available: needs rig control = rigctld`);
+      } else if (xit.supported === "no") {
+        lines.push(`  ← this rig reports no XIT function`);
+      } else if (xit.supported === "unknown") {
+        lines.push(`  ← rig XIT support could not be determined`);
+      }
+    } else {
+      lines.push(`CW XIT: off`);
+    }
   } catch (err) {
     lines.push(`bridge: UNREACHABLE`);
-    lines.push(`  is pota-bridge.py running?`);
+    // Not "is pota-bridge.py running?" — the shipped bridge is the Go one, and
+    // naming the reference implementation here sent people to a bridge with no
+    // settings page and a different set of flags.
+    lines.push(`  is the bridge running?`);
   }
 
   lines.push(
