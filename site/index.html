@@ -385,68 +385,57 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
     Log, or anything that speaks one of their inbound formats.
   </p>
 
+  <figure>
+    <img src="shots/07-log-dialog.png" alt="The Log this QSO dialog, with every field pre-filled from the spot and editable.">
+    <figcaption>
+      Every field is filled in from the spot and <strong>every field is
+      editable</strong> — you are the authority on what you worked. RST defaults to
+      <code>599</code> for CW and <code>59</code> otherwise. Nothing is sent until
+      you press <strong>Log it</strong>; Cancel or Escape sends nothing.
+    </figcaption>
+  </figure>
+
+  <h4>Or re-spot it</h4>
+
   <p>
-    <strong>Nothing is sent until you submit.</strong> The dialog shows what will
-    be logged: the spot's own facts — call, park, band, frequency, mode — read-only,
-    because they came from the site; and your RST sent, RST received and a comment,
-    editable. RST defaults to <code>599</code> for CW and <code>59</code> otherwise.
+    If you are signed in to pota.app, the dialog grows a second button. It posts a
+    spot for the activator you just worked, with a comment built from a template
+    you control:
+  </p>
+
+  <pre><code>{RST_SENT} from {MY_GRIDSQUARE} ({MY_LOCATION}) {IFCOMMENT - {COMMENT}}</code></pre>
+
+  <p>
+    which produces, for example, <code>59 from FN20 (NJ) - nice signal, 5
+    watts</code>. The <code>{IFCOMMENT …}</code> group disappears entirely when you
+    have not written a comment, so you never get a dangling dash.
   </p>
 
   <figure>
-    <img src="shots/07-log-dialog.png" alt="The Log this QSO dialog, showing the spot's call, park, band, frequency and mode, with editable RST sent, RST received and comment fields.">
+    <img src="shots/08-respot-dialog.png" alt="The same dialog with a Re-spot button and a live preview of the comment that will be posted.">
     <figcaption>
-      The dialog, on a live spot. The spot's facts are shown but not editable; RST
-      and comment are yours. Cancel or Escape sends nothing.
+      The preview shows exactly what will be posted publicly, as you type.
+      <strong>Re-spot only appears when you are signed in</strong> — it posts as you,
+      under your callsign.
     </figcaption>
   </figure>
 
   <p>
-    <strong>It only appears when it can work.</strong> It needs two things: a
-    callsign in the extension's settings, and a log target configured on the
-    bridge. Until both are true the button is not drawn, rather than being drawn
-    and failing.
+    <strong>Every re-spot carries a marker: <code>[via RF-PSH]</code>.</strong> It is
+    appended automatically and there is no setting to remove it — a provenance
+    marker that can be switched off is not a marker. It is public and permanent on
+    each spot.
   </p>
 
-  <pre><code>./pota-bridge -log-target n1mm   -log-addr 127.0.0.1:12060
-./pota-bridge -log-target log4om -log-addr 127.0.0.1:2239</code></pre>
+  <h4>What it needs</h4>
 
   <p>
-    There is <strong>no single "inbound log" protocol</strong> — loggers implement
-    different ones, and they differ at the transport level. N1MM takes XML over UDP;
-    Log4OM takes a single ADIF record over UDP; AC Log takes <code>&lt;CMD&gt;</code>
-    envelopes over TCP. Three adapters ship; adding another is one file.
+    Two things: <strong>your callsign</strong> in the extension's settings, and a
+    <strong>log target</strong> on the bridge. The button appears as soon as your
+    callsign is set; if the bridge has no logger configured the dialog says so
+    rather than the button silently failing.
   </p>
 
-  <h4>Or let AC Log drive the rig</h4>
-
-  <p>
-    By default the rig is reached through <code>rigctld</code>, which is
-    cross-platform and works with any rig Hamlib supports. It can instead go
-    through AC Log:
-  </p>
-
-  <pre><code>./pota-bridge -rig-control aclog -aclog-addr 127.0.0.1:1100</code></pre>
-
-  <p>
-    <strong>Why you might:</strong> if the rig is tuned through
-    <code>rigctld</code>, AC Log never learns it moved, so its display and bandmap
-    go stale. Tuning through AC Log keeps it in sync.
-  </p>
-
-  <p>
-    <strong>What it costs:</strong> AC Log is Windows-only, so this path gives up
-    Linux and macOS. It also gives up setting the mode, the read-back check, and
-    the mode capability check — AC Log reports its own view of the rig, not the
-    rig's. It is a choice, not a replacement, and the bridge says which path it is
-    on rather than hiding the difference.
-  </p>
-
-  <div class="note warn">
-    <strong>Not verified against a real logger.</strong> The packets and commands
-    are verified well-formed — including against a stand-in AC Log — but nobody
-    involved runs these loggers. Treat "it lands in the log" as untested until you
-    confirm it.
-  </div>
 
   <h3>Can't hear this</h3>
 
