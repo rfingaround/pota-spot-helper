@@ -69,18 +69,72 @@ dry=false
 echo "site -> ${HOST}:${DEST}"
 echo
 
+# The version comes from the extension's manifest, so the page cannot claim a
+# version the downloadable build does not have.
+VERSION="$(python3 -c "import json;print(json.load(open('../extension/manifest.json'))['version'])" 2>/dev/null || echo '')"
+if [ -z "$VERSION" ]; then
+  echo "FAIL: could not read the version from extension/manifest.json" >&2
+  exit 1
+fi
+echo "version: ${VERSION} (from extension/manifest.json)"
+echo
+
+# --- stage -----------------------------------------------------------------
+# Stage rather than edit in place: writing the version into the repo's
+# index.html would dirty the working tree on every deploy, and the next person
+# would have to work out whether that change was deliberate.
+echo "staging…"
+STAGE="$(VERSION="$VERSION" python3 - <<'PY'
+import os, pathlib, shutil, tempfile
+version = os.environ["VERSION"]
+stage = pathlib.Path(tempfile.mkdtemp(prefix="site-deploy-"))
+skip = {"README.md", "deploy.sh", "preview.sh", "shoot-views.py"}
+for p in pathlib.Path(".").iterdir():
+    if p.name in skip:
+        continue
+    if p.is_dir():
+        shutil.copytree(p, stage / p.name, dirs_exist_ok=True)
+    elif p.suffix in (".html", ".svg", ".png", ".css", ".js"):
+        shutil.copy2(p, stage / p.name)
+idx = stage / "index.html"
+s = idx.read_text(encoding="utf-8")
+n = s.count("__VERSION__")
+# The version is passed via the environment, not interpolated into this script:
+# inside a quoted heredoc a "$VERSION" would reach Python as four literal
+# characters, and the page would ship the word "$VERSION".
+idx.write_text(s.replace("__VERSION__", version), encoding="utf-8")
+print(stage)
+PY
+)"
+if [ -z "$STAGE" ] || [ ! -d "$STAGE" ]; then
+  echo "FAIL: staging produced nothing" >&2
+  exit 1
+fi
+trap 'rm -rf "$STAGE"' EXIT
+echo "  version injected into the staged page"
+
+# The stage is a mktemp directory, so it is 0700 — and rsync creates the remote
+# destination with the SOURCE's mode. That made the deployed directory
+# drwx------ and nginx could not traverse it, which is a 403 on the whole site.
+# Opening the stage fixes the cause rather than patching the result afterwards.
+chmod 755 "$STAGE"
+find "$STAGE" -type d -exec chmod 755 {} +
+find "$STAGE" -type f -exec chmod 644 {} +
+
 # --- refuse to deploy a broken page ---------------------------------------
 for f in index.html; do
   [ -f "$f" ] || { echo "FAIL: $f is missing"; exit 1; }
 done
 
-# Every local reference in index.html must exist, or the page deploys broken.
-missing="$(python3 - <<'PY'
-import re, pathlib
-h = pathlib.Path("index.html").read_text(encoding="utf-8")
+# Every local reference must exist, or the page deploys broken.
+# Checked on the STAGED copy, because that is what actually goes up.
+missing="$(STAGE="$STAGE" python3 - <<'PY'
+import os, re, pathlib
+stage = pathlib.Path(os.environ["STAGE"])
+h = (stage / "index.html").read_text(encoding="utf-8")
 refs = re.findall(r'(?:src|href)="([^"#][^"]*)"', h)
 local = [r for r in refs if not r.startswith(("http://", "https://", "mailto:"))]
-print("\n".join(r for r in local if not pathlib.Path(r).exists()))
+print("\n".join(r for r in local if not (stage / r).exists()))
 PY
 )"
 if [ -n "$missing" ]; then
@@ -121,8 +175,7 @@ rsync -az --delete-excluded \
   --include="/" \
   $(for p in "${PUBLIC[@]}"; do printf -- '--include=/%s ' "$p"; printf -- '--include=/%s/** ' "$p"; done) \
   --exclude="*" \
-  ./ "${HOST}:${DEST}"
-
+  "$STAGE"/ "${HOST}:${DEST}"
 echo "done."
 echo
 echo "verify:"

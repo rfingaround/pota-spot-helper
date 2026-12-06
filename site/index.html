@@ -106,6 +106,9 @@
     white-space: nowrap;
   }
   .btn.primary { background: var(--signal); color: var(--deep); }
+  /* the version, inside the Download button — smaller and quieter, so it
+     reads as a detail of the button rather than a second label */
+  .btn .ver { font-size: 0.82em; opacity: 0.72; margin-left: 0.15em; }
   .btn.primary:hover { background: var(--amber); color: var(--deep); }
   .btn.ghost { border-color: #444a52; color: var(--wash); }
   .btn.ghost:hover { border-color: var(--silver); color: #fff; }
@@ -251,7 +254,7 @@
       </p>
       <p class="free">Free · Open source (MIT) · Sends nothing, unless you re-spot</p>
       <div class="cta">
-        <a class="btn primary" href="#download">Download</a>
+        <a class="btn primary" href="#download">Download <span class="ver">v__VERSION__</span></a>
         <a class="btn ghost" href="https://github.com/rfingaround/pota-spot-helper">Source on GitHub</a>
       </div>
     </div>
@@ -466,7 +469,7 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
       Chrome and Chromium-family browsers (Edge, Brave, Vivaldi, Opera).
     </p>
     <p>
-      <a class="btn primary small" href="https://github.com/rfingaround/pota-spot-helper/releases">Get the extension</a>
+      <a class="btn primary small" href="https://github.com/rfingaround/pota-spot-helper/releases/tag/v__VERSION__">Download v__VERSION__</a>
     </p>
     <p>
       Install it unpacked: <code>chrome://extensions</code> → turn on
@@ -486,15 +489,15 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
         <tbody>
           <tr>
             <td><strong>Linux</strong></td>
-            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases">pota-bridge-linux-amd64</a> · <a href="https://github.com/rfingaround/pota-spot-helper/releases">arm64</a></td>
+            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases/download/v__VERSION__/pota-spot-helper-__VERSION__-linux-x86_64.tar.gz">x86_64</a> · <a href="https://github.com/rfingaround/pota-spot-helper/releases/download/v__VERSION__/pota-spot-helper-__VERSION__-linux-aarch64.tar.gz">arm64</a></td>
           </tr>
           <tr>
             <td><strong>macOS</strong></td>
-            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases">Apple Silicon</a> · <a href="https://github.com/rfingaround/pota-spot-helper/releases">Intel</a></td>
+            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases/download/v__VERSION__/pota-spot-helper-__VERSION__-macos-apple-silicon.tar.gz">Apple Silicon</a> · <a href="https://github.com/rfingaround/pota-spot-helper/releases/download/v__VERSION__/pota-spot-helper-__VERSION__-macos-intel.tar.gz">Intel</a></td>
           </tr>
           <tr>
             <td><strong>Windows</strong></td>
-            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases">pota-bridge-windows-amd64.exe</a></td>
+            <td><a href="https://github.com/rfingaround/pota-spot-helper/releases/download/v__VERSION__/pota-spot-helper-__VERSION__-windows-x86_64.zip">zip</a></td>
           </tr>
         </tbody>
       </table>
@@ -590,7 +593,7 @@ M LSB 0          set mode, and the mode's default filter width</code></pre>
 
     <li>
       <strong>Load the extension.</strong> Unzip
-      <code>pota-spot-helper-&lt;version&gt;.zip</code> from the same folder, then
+      <code>pota-spot-helper-__VERSION__.zip</code> from the same folder, then
       <code>chrome://extensions</code> → Developer mode → <strong>Load
       unpacked</strong> → point it at the unzipped folder. Note there is no
       automatic update — re-download and hit Reload at
