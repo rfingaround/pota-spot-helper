@@ -82,6 +82,41 @@ only, and macOS does not treat loopback as "local network". That would change
 only if the bridge were pointed at another machine — and the design has no
 cross-machine path.
 
+
+
+## Changing the logger later (Linux)
+
+The bridge has **no config file** — the logger is set on its command line, and
+under systemd that command line lives in the unit file. Editing a systemd unit is
+not something most operators have done, and forgetting `daemon-reload` makes the
+edit look like it did nothing. So there is a script:
+
+```sh
+./set-logger.sh                        # show what is set now
+./set-logger.sh n1mm                   # UDP 127.0.0.1:12060
+./set-logger.sh log4om 127.0.0.1:2239  # Log4OM needs its port — it is operator-set
+./set-logger.sh aclog                  # TCP 127.0.0.1:1100
+./set-logger.sh off                    # stop logging; the Log button stays
+```
+
+It edits the unit, reloads, restarts, and prints the bridge's new state — so the
+`daemon-reload` that is easy to forget is not something you can forget.
+
+**No reinstall is needed to change logger software.** The bridge binary is the
+same regardless of target; only the flags change.
+
+On Windows and macOS, edit the equivalent argument in the logon task or the
+launchd plist, then restart it.
+
+## Uninstalling
+
+| Platform | How |
+|---|---|
+| Linux | `systemctl --user disable --now pota-bridge`, then remove `~/.config/systemd/user/pota-bridge.service` |
+| Windows | `uninstall-service.bat` |
+| macOS | `launchctl unload -w ~/Library/LaunchAgents/com.rfingaround.pota-bridge.plist`, then delete the file |
+
+
 ## What was tested, and what was not
 
 **Tested on Linux, on a real machine:**
