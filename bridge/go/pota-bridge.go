@@ -51,6 +51,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -89,6 +90,10 @@ type config struct {
 	// "aclog" — as the path to the rig instead of rigctld.
 	aclogAddr  string
 	rigControl string
+
+	// Where the settings file lives. The file is the source of truth; flags
+	// override it. See configfile.go.
+	configPath string
 }
 
 var (
@@ -795,26 +800,98 @@ func main() {
 	// a replacement.
 	rigControl := flag.String("rig-control", "rigctld", "how to reach the rig: rigctld or aclog")
 	aclogAddr := flag.String("aclog-addr", "", "AC Log TCP API address, host:port (default 127.0.0.1:1100)")
+	configPath := flag.String("config", "", "settings file (default: the per-OS config directory)")
 
 	flag.Parse()
+
+	// Which flags were actually SET, as opposed to merely having a default. Only
+	// these override the file — and the UI reports them, so a setting cannot
+	// appear editable while being silently ignored.
+	given := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
 
 	if *logPath == "" {
 		if home, err := os.UserHomeDir(); err == nil {
 			*logPath = filepath.Join(home, ".pota-bridge.log")
 		}
 	}
+	cfgPath := *configPath
+	if cfgPath == "" {
+		cfgPath = defaultConfigPath()
+	}
+
+	fileCfg, err := loadConfig(cfgPath)
+	if err != nil {
+		// A broken config is fatal rather than ignored: starting with defaults
+		// would silently discard whatever the operator set.
+		log.Fatalf("config: %v", err)
+	}
+
+	// Defaults, then the file, then any flag that was actually given.
 	cfg = config{
-		httpAddr:   *httpAddr,
-		rigctld:    *rigctld,
-		dryRun:     *dryRun,
+		httpAddr:   defaultHTTPAddr,
+		rigctld:    defaultRigctld,
+		logTarget:  "",
+		logAddr:    "",
+		rigControl: "rigctld",
+		aclogAddr:  "",
 		logPath:    *logPath,
-		logTarget:  strings.ToLower(strings.TrimSpace(*logTarget)),
-		logAddr:    strings.TrimSpace(*logAddr),
-		rigControl: strings.ToLower(strings.TrimSpace(*rigControl)),
-		aclogAddr:  strings.TrimSpace(*aclogAddr),
+		configPath: cfgPath,
+	}
+	applyConfig(fileCfg)
+
+	if given["addr"] {
+		cfg.httpAddr = *httpAddr
+		overrideValues["http_addr"] = *httpAddr
+		noteOverride("http_addr", "-addr")
+	}
+	if given["rigctld"] {
+		cfg.rigctld = *rigctld
+		overrideValues["rigctld"] = *rigctld
+		noteOverride("rigctld", "-rigctld")
+	}
+	if given["rig-control"] {
+		cfg.rigControl = strings.ToLower(strings.TrimSpace(*rigControl))
+		overrideValues["rig_control"] = cfg.rigControl
+		noteOverride("rig_control", "-rig-control")
+	}
+	if given["aclog-addr"] {
+		cfg.aclogAddr = strings.TrimSpace(*aclogAddr)
+		overrideValues["aclog_addr"] = cfg.aclogAddr
+		noteOverride("aclog_addr", "-aclog-addr")
+	}
+	if given["log-target"] {
+		cfg.logTarget = strings.ToLower(strings.TrimSpace(*logTarget))
+		overrideValues["log_target"] = cfg.logTarget
+		noteOverride("log_target", "-log-target")
+	}
+	if given["log-addr"] {
+		cfg.logAddr = strings.TrimSpace(*logAddr)
+		overrideValues["log_addr"] = cfg.logAddr
+		noteOverride("log_addr", "-log-addr")
+	}
+	if given["log"] {
+		cfg.logPath = *logPath
+		overrideValues["log_path"] = *logPath
+		noteOverride("log_path", "-log")
+	}
+	if given["dry-run"] {
+		cfg.dryRun = *dryRun
+		overrideValues["dry_run"] = map[bool]string{true: "true", false: "false"}[*dryRun]
+		noteOverride("dry_run", "-dry-run")
 	}
 
 	fmt.Printf("pota-bridge listening on http://%s\n", cfg.httpAddr)
+	fmt.Printf("  settings: %s\n", cfg.configPath)
+	if len(overrides) > 0 {
+		names := make([]string, 0, len(overrides))
+		for f, why := range overrides {
+			names = append(names, f+" ("+why+")")
+		}
+		sort.Strings(names)
+		fmt.Printf("  overridden by flags: %s\n", strings.Join(names, ", "))
+	}
+	fmt.Printf("  settings page: http://%s/\n", cfg.httpAddr)
 	if cfg.rigControl == "aclog" {
 		addr := cfg.aclogAddr
 		if addr == "" {
@@ -853,10 +930,44 @@ func main() {
 	fmt.Println()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/health", handleHealth)
-	mux.HandleFunc("/get", handleGet)
-	mux.HandleFunc("/tune", handleTune)
-	mux.HandleFunc("/log", handleLog)
+	// Every request goes through the Host check — see hostAllowed in
+	// configfile.go. Without it, a page on a domain pointing at 127.0.0.1 would
+	// be same-origin with the bridge as far as the browser is concerned, and
+	// could read and rewrite this machine's settings.
+	guarded := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if !hostAllowed(r.Host) {
+				http.Error(w, "bad Host header", http.StatusForbidden)
+				return
+			}
+			h(w, r)
+		}
+	}
+
+	mux.HandleFunc("/health", guarded(handleHealth))
+	mux.HandleFunc("/get", guarded(handleGet))
+	mux.HandleFunc("/tune", guarded(handleTune))
+	mux.HandleFunc("/log", guarded(handleLog))
+
+	// The settings page and its API. Served by the bridge, so same-origin with
+	// it: no CORS, no token, and no other origin can reach it.
+	mux.HandleFunc("/api/config", guarded(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			handleConfigGet(w, r)
+		case http.MethodPost:
+			handleConfigPost(w, r)
+		default:
+			http.Error(w, "GET or POST", http.StatusMethodNotAllowed)
+		}
+	}))
+	mux.HandleFunc("/", guarded(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		handleConfigPage(w, r)
+	}))
 
 	srv := &http.Server{
 		Addr:              cfg.httpAddr,

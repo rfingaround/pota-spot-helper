@@ -273,3 +273,64 @@ button.psh-btn.psh-dry .psh-chip {
 .psh-btn-text { background: none; border: 1px solid #c8c8c8; }
 .psh-btn-primary { background: #1867c0; border: 1px solid #1867c0; color: #fff; }
 .psh-btn-primary:disabled { opacity: 0.6; cursor: default; }
+
+/* ---------------------------------------------------------------------------
+ * The Log dialog: the editable grid, and the re-spot preview.
+ * --------------------------------------------------------------------------- */
+.psh-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem 0.6rem;
+}
+.psh-field.psh-wide { grid-column: 1 / -1; }
+
+.psh-field input.psh-mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+/* The re-spot comment, shown before it is posted. It is public text, so the
+   operator should read it first — and it updates as they type. */
+.psh-respot-preview {
+  margin-top: 0.7rem;
+  padding: 0.5rem 0.6rem;
+  background: #f4f4f2;
+  border-left: 3px solid #1867c0;
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+.psh-respot-label {
+  display: block;
+  font-size: 0.82em;
+  color: #5a5a5a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.15rem;
+}
+.psh-respot-preview .psh-mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+.psh-btn-secondary {
+  font: inherit;
+  padding: 0.35rem 0.9rem;
+  border-radius: 4px;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid #1867c0;
+  color: #1867c0;
+}
+.psh-btn-secondary:disabled { opacity: 0.6; cursor: default; }
+
+/* The dialog's "no logger configured" notice. Deliberately not an error colour:
+   nothing has gone wrong, the bridge simply has no target set. */
+.psh-dialog-warn {
+  margin-bottom: 0.8rem;
+  padding: 0.5rem 0.6rem;
+  background: #fff8e1;
+  border-left: 3px solid #f9a825;
+  border-radius: 3px;
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+.psh-dialog-warn code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  background: rgba(0, 0, 0, 0.06);
+  padding: 0 0.2rem;
+  border-radius: 2px;
+}

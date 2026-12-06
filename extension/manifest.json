@@ -7,7 +7,7 @@
   "content_scripts": [
     {
       "matches": ["https://pota.app/*"],
-      "js": ["logform.js", "content.js"],
+      "js": ["respot.js", "logform.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }
@@ -20,7 +20,7 @@
   "permissions": ["storage", "clipboardWrite"],
   "web_accessible_resources": [
     {
-      "resources": ["icons/glyph-tune.svg", "icons/glyph-mark.svg"],
+      "resources": ["icons/glyph-tune.svg", "icons/glyph-mark.svg", "icons/glyph-log.svg"],
       "matches": ["https://pota.app/*"]
     }
   ],
