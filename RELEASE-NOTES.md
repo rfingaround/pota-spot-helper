@@ -77,10 +77,34 @@ Three changes, because the wrong answer was available in three places:
 
 *Reported by [Dan Muntz, WD4DAN](https://github.com/danohman).*
 
+### A correction
+
+The first version of these notes said the CW XIT offset *survives being switched
+off*, so returning to a CW spot would restore it. **That was wrong.**
+
+Switching XIT off does leave the offset alone — but the frequency change in the
+same tune resets the FTDX-10's clarifier offset to zero first, so the offset is
+already gone by the time XIT is switched off. The claim described a command
+sequence that never happens.
+
+Nothing behaves differently as a result: the offset is written on **every** CW
+tune from the bridge's own setting, so it is always correct where it matters. It
+was the description that was wrong, not the code. Corrected here, in the README,
+and on the site.
+
+Found by testing against the real radio rather than a stand-in. The test that
+asserted the same wrong thing has been fixed, and the stand-in rig now models the
+reset so a wrong command order fails the suite instead of passing it.
+
 ## Download
 
 **One file per platform.** Pick yours, unpack it, and everything is inside — the
 bridge, its startup installer, the extension, and these notes.
+
+> **Note on these archives.** The notes inside each archive (`README-FIRST.txt`)
+> were refreshed after release, when the CW XIT documentation was corrected — see
+> *A correction* below. The bridge binaries are the same ones released first; only
+> the text changed.
 
 | Platform | File |
 |---|---|
